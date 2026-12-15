@@ -1,0 +1,26 @@
+{
+  "aspect": "9:16",
+  "theme": "dark-tech",
+  "voice": "zh-CN-XiaoxiaoNeural",
+  "rate": "+8%",
+  "brand": "Creator Studio",
+  "output_name": "demo_9x16.mp4",
+  "scenes": [
+    {
+      "tag": "HOOK · 01",
+      "heading": "30 秒看懂本地 AI 创作流",
+      "subtitle": "一套命令行串起多平台采集、高清出图和配音成片。",
+      "speech": "今天用十几秒演示本地 AI 创作流，把多平台干货变成图文卡片和短视频。"
+    },
+    {
+      "tag": "FLOW · 02",
+      "heading": "三步跑通隔离闭环",
+      "bullets": [
+        "第一步：隔离浏览器采集公开干货与字幕",
+        "第二步：离线渲染卡片，在线合成配音",
+        "第三步：自动预填草稿箱，人工最后确认发布"
+      ],
+      "speech": "第一步采集拆解，第二步在线配音、本地成片，第三步推送到草稿箱等你最后把关。"
+    }
+  ]
+}
