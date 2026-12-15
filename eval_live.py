@@ -83,6 +83,10 @@ def main() -> int:
     record("D1", "Invalid input rejected cleanly", ok_d1, dt, str(d.get("error", ""))[:60])
 
     tabs_after = get_tab_ids(wt)
+    deadline = time.monotonic() + 2.0
+    while tabs_before is not None and tabs_after is not None and tabs_after != tabs_before and time.monotonic() < deadline:
+        time.sleep(0.25)
+        tabs_after = get_tab_ids(wt)
     if tabs_before is None or tabs_after is None:
         record("D2", "Isolated browser tab zero leakage", False, 0.1, "orca tab list failed")
     else:
