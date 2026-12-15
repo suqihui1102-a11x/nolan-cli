@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .core.browser import click_ref, close_tab, eval_on_tab, fill, open_isolated_tab, snapshot, upload, wait_for_eval
-from .core.workspace import ensure_inside_studio
+from .core.workspace import ensure_inside_workspace
 from .media.cards import validate_xhs_copy
 
 
@@ -252,7 +252,7 @@ def stage_bilibili_article(
 
     cover_url = ""
     if cover_image:
-        img_path = ensure_inside_studio(cover_image)
+        img_path = ensure_inside_workspace(cover_image)
         p_img = subprocess.run(["bili", "article", "image", str(img_path)], capture_output=True, text=True, timeout=45)
         img_data = json.loads((p_img.stdout or "{}").strip())
         if p_img.returncode or img_data.get("ok") is not True:
@@ -299,14 +299,14 @@ def stage_bilibili_video_dry_run(
     """Dry-run Bilibili video upload via `bili --dry-run upload video` (zero public submission)."""
     if not shutil.which("bili"):
         return {"ok": False, "platform": "bilibili", "error": "未安装全局命令 bili（`uv tool install bili-agent`）"}
-    vp = ensure_inside_studio(video_path)
+    vp = ensure_inside_workspace(video_path)
     cmd = ["bili", "--dry-run", "upload", "video", str(vp), "--title", title.strip()[:80], "--private"]
     for t in (tags or ["AI", "效率工具"])[:10]:
         cmd.extend(["--tag", t])
     if desc.strip():
         cmd.extend(["--desc", desc.strip()[:2000]])
     if cover_image:
-        cmd.extend(["--cover", str(ensure_inside_studio(cover_image))])
+        cmd.extend(["--cover", str(ensure_inside_workspace(cover_image))])
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
     raw = (proc.stdout or "").strip()
     data = json.loads(raw) if raw else {}

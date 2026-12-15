@@ -1,16 +1,44 @@
-"""CLI entrypoint for `studio` (Creator Studio CLI)."""
+"""Nolan CLI 命令入口。"""
 
 from __future__ import annotations
 
 import argparse
-import json
-import subprocess
 import sys
-from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from . import __version__
+
+
+def cmd_banner(args: argparse.Namespace) -> None:
+    from .core.branding import render_banner, supports_color
+
+    color = args.color or (not args.plain and supports_color(sys.stdout))
+    print(render_banner("compact" if args.compact else "full", color=color))
+    sys.exit(0)
+
+
+def cmd_update(args: argparse.Namespace) -> dict[str, Any]:
+    import subprocess
+
+    command = ["uv", "tool", "upgrade", "nolan-cli"]
+    if args.source is not None:
+        source = args.source
+        if not source or source.startswith("-"):
+            return {"ok": False, "error": "--source 需要 Git URL 或本地路径"}
+        if source.startswith(("https://", "http://", "ssh://")):
+            source = "git+" + source
+        command = ["uv", "tool", "install", "--upgrade", source]
+    if args.dry_run:
+        # 自定义源可能包含私有路径或访问凭据，预演只回显命令结构。
+        preview = command if args.source is None else [*command[:-1], "<source>"]
+        return {"ok": True, "dry_run": True, "command": preview}
+    try:
+        proc = subprocess.run(command, capture_output=True)
+    except FileNotFoundError:
+        return {"ok": False, "error": "未找到 uv，请先安装 uv 并检查 PATH"}
+    if proc.returncode:
+        return {"ok": False, "error": "uv 更新失败，请检查安装来源与网络", "returncode": proc.returncode}
+    return {"ok": True, "dry_run": False}
 
 
 def cmd_init(args: argparse.Namespace) -> dict[str, Any]:
@@ -78,17 +106,19 @@ def cmd_inbox(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def cmd_project_init(args: argparse.Namespace) -> dict[str, Any]:
+    from datetime import datetime
+
     from .core.config import slugify
-    from .core.workspace import ensure_inside_studio, get_studio_root
+    from .core.workspace import ensure_inside_workspace, get_workspace_root
 
     day = datetime.now().strftime("%Y-%m-%d")
     slug = slugify(args.slug, 40)
-    proj_dir = ensure_inside_studio(get_studio_root() / "projects" / f"{day}-{slug}")
+    proj_dir = ensure_inside_workspace(get_workspace_root() / "projects" / f"{day}-{slug}")
     for sub in ("assets", "exports/xiaohongshu", "exports/douyin", "exports/bilibili"):
-        ensure_inside_studio(proj_dir / sub).mkdir(parents=True, exist_ok=True)
+        ensure_inside_workspace(proj_dir / sub).mkdir(parents=True, exist_ok=True)
 
     title = args.title or args.slug
-    brief = ensure_inside_studio(proj_dir / "brief.md")
+    brief = ensure_inside_workspace(proj_dir / "brief.md")
     if not brief.exists():
         brief.write_text(
             f"# {title}\n\n"
@@ -98,7 +128,7 @@ def cmd_project_init(args: argparse.Namespace) -> dict[str, Any]:
             "## 核心观点（3 句话讲透）\n\n1. \n2. \n3. \n",
             encoding="utf-8",
         )
-    script = ensure_inside_studio(proj_dir / "script.md")
+    script = ensure_inside_workspace(proj_dir / "script.md")
     if not script.exists():
         script.write_text(
             f"# {title} — 脚本与分镜\n\n"
@@ -115,18 +145,24 @@ def cmd_project_init(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def cmd_render_cards(args: argparse.Namespace) -> dict[str, Any]:
+    from pathlib import Path
+
     from .media.cards import render_cards
 
     return render_cards(Path(args.spec), out_dir=Path(args.out) if args.out else None)
 
 
 def cmd_render_video(args: argparse.Namespace) -> dict[str, Any]:
+    from pathlib import Path
+
     from .media.video import render_video
 
     return render_video(Path(args.spec), out_dir=Path(args.out) if args.out else None)
 
 
 def cmd_stage_xhs(args: argparse.Namespace) -> dict[str, Any]:
+    from pathlib import Path
+
     from .stagers import stage_xiaohongshu
 
     imgs = [Path(x.strip()) for x in args.images.split(",") if x.strip()]
@@ -134,12 +170,16 @@ def cmd_stage_xhs(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def cmd_stage_douyin(args: argparse.Namespace) -> dict[str, Any]:
+    from pathlib import Path
+
     from .stagers import stage_douyin
 
     return stage_douyin(Path(args.video), args.title, args.body, save_draft=args.save_draft, keep_tab=args.keep_tab)
 
 
 def cmd_stage_bili(args: argparse.Namespace) -> dict[str, Any]:
+    from pathlib import Path
+
     from .stagers import stage_bilibili_article, stage_bilibili_video_dry_run
 
     cover = Path(args.cover) if args.cover else None
@@ -153,15 +193,28 @@ def cmd_stage_bili(args: argparse.Namespace) -> dict[str, Any]:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="studio",
-        description="Creator Studio CLI — isolated AI content research, card/video rendering, and draft-only staging",
+        prog="nolan",
+        description="Nolan CLI — isolated AI content research, card/video rendering, and draft-only staging",
     )
-    p.add_argument("--version", action="version", version=f"creator-studio-cli {__version__}")
+    p.add_argument("--version", action="version", version=f"nolan-cli {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
+    p_banner = sub.add_parser("banner", help="显示 Nolan 终端场记板")
+    p_banner.add_argument("--compact", action="store_true", help="显示迷你版")
+    colors = p_banner.add_mutually_exclusive_group()
+    colors.add_argument("--plain", action="store_true", help="禁用 ANSI 颜色")
+    colors.add_argument("--color", action="store_true", help="强制使用 ANSI 颜色，包括管道输出")
+    p_banner.set_defaults(func=cmd_banner)
+
+    p_update = sub.add_parser("update", help="通过 uv 更新 nolan-cli")
+    p_update.add_argument("--source", help="指定 Git URL 或本地项目路径")
+    p_update.add_argument("--dry-run", action="store_true", help="仅预览命令，不运行 uv")
+    p_update.add_argument("--json", action="store_true", help="默认输出 JSON")
+    p_update.set_defaults(func=cmd_update)
+
     p_init = sub.add_parser("init", help="一键初始化隔离工作区、配置文件与 Orca 隔离浏览器 Profile")
-    p_init.add_argument("--dir", default="", help="工作区目录（默认 ~/creator-studio，也可通过 CREATOR_STUDIO_HOME 设置）")
-    p_init.add_argument("--profile-label", default="creator-studio", help="Orca 隔离浏览器 Profile 名称")
+    p_init.add_argument("--dir", default="", help="工作区目录（默认 ~/nolan-studio，也可通过 NOLAN_HOME 设置）")
+    p_init.add_argument("--profile-label", default="nolan-studio", help="Orca 隔离浏览器 Profile 名称")
     p_init.add_argument("--brand", default="", help="卡片与视频默认底部品牌署名")
     p_init.add_argument("--bot-name", default=None, help="可选：绑定检查的 Orca Bot 名称")
     p_init.add_argument("--skip-orca", action="store_true", help="跳过 Orca 隔离浏览器初始化（仅用本地渲染/B站/YouTube/公众号）")
@@ -257,20 +310,32 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
+    slate = None
+    if args.cmd in ("init", "update") and sys.stderr.isatty():
+        # uv 可能替换当前工具目录，先用本次运行的版本生成场记板。
+        from .core.branding import render_banner, supports_color
+
+        subtitle = "Welcome to the set!"
+        if args.cmd == "update":
+            subtitle = "Dry run / No changes made." if args.dry_run else "Update complete. Roll camera!"
+        slate = render_banner("compact", color=supports_color(sys.stderr), subtitle=subtitle)
+
     try:
         result = args.func(args)
     except Exception as exc:
+        import subprocess
+
         from .core.browser import BrowserIsolationError
 
         # 命令行参数、第三方异常及 stderr 均可能含正文，错误只输出受控描述。
         if isinstance(exc, (subprocess.TimeoutExpired, TimeoutError)):
             message = "操作超时，请稍后重试"
         elif isinstance(exc, BrowserIsolationError):
-            message = "浏览器隔离校验失败，请运行 studio doctor"
+            message = "浏览器隔离校验失败，请运行 nolan doctor"
         elif isinstance(exc, ValueError):
             message = "输入、路径或数据格式无效，请检查参数和工作区范围"
         elif isinstance(exc, FileNotFoundError):
-            message = "缺少文件或工具，请检查路径并运行 studio doctor"
+            message = "缺少文件或工具，请检查路径并运行 nolan doctor"
         else:
             message = f"操作失败（{type(exc).__name__}）"
         result = {"ok": False, "error": message}
@@ -278,6 +343,11 @@ def main() -> None:
             result["status"] = "isolation_error" if isinstance(exc, BrowserIsolationError) else "error"
         if args.cmd == "stage":
             result["platform"] = args.stage_cmd
+    if slate and result.get("ok"):
+        print(slate, file=sys.stderr)
+
+    import json
+
     print(json.dumps(result, ensure_ascii=False, indent=2))
     sys.exit(0 if result.get("ok") else 1)
 

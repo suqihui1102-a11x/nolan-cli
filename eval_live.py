@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only end-to-end live smoke eval for creator-studio-cli (zero public writes, zero tab leakage)."""
+"""nolan-cli 只读端到端冒烟检查，不公开写入，并校验标签页无泄漏。"""
 
 from __future__ import annotations
 
@@ -8,10 +8,14 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 from typing import Any
 
-from studio_cli.core.browser import extract_browser_page_id
-from studio_cli.core.config import get_worktree_selector
+# 从任意目录运行时都使用本仓库的源码。
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+from nolan_cli.core.browser import extract_browser_page_id
+from nolan_cli.core.config import get_worktree_selector
 
 
 def run_json(cmd: list[str], cwd: str | None = None, timeout: int = 60) -> tuple[int, Any, float]:
@@ -55,26 +59,26 @@ def main() -> int:
         mark = "PASS" if ok else "FAIL"
         print(f"[{mark}] {case_id} {name} ({sec}s) — {detail}")
 
-    rc, d, dt = run_json(["studio", "doctor", "--json"])
+    rc, d, dt = run_json(["nolan", "doctor", "--json"])
     checks = d.get("checks") or []
     failed_req = [c["check"] for c in checks if c.get("required") and not c.get("ok")]
-    record("A1", "studio doctor isolation check", rc == 0 and not failed_req, dt, f"checks={len(checks)}, failed_req={failed_req}")
+    record("A1", "nolan doctor isolation check", rc == 0 and not failed_req, dt, f"checks={len(checks)}, failed_req={failed_req}")
 
-    rc, d, dt = run_json(["studio", "search", "youtube", "AI Agent", "--limit", "2", "--json"])
+    rc, d, dt = run_json(["nolan", "search", "youtube", "AI Agent", "--limit", "2", "--json"])
     items = d.get("items") or []
     record("B1", "YouTube search", rc == 0 and len(items) > 0, dt, f"{len(items)} items")
 
-    rc, d, dt = run_json(["studio", "search", "bilibili", "AI Agent", "--limit", "2", "--json"])
+    rc, d, dt = run_json(["nolan", "search", "bilibili", "AI Agent", "--limit", "2", "--json"])
     items = d.get("items") or []
     ok_b2 = rc == 0 and len(items) > 0 and isinstance(items[0].get("author"), str)
     record("B2", "Bilibili search", ok_b2, dt, f"{len(items)} items")
 
-    rc, d, dt = run_json(["studio", "search", "xiaohongshu", "AI Agent", "--limit", "3", "--json"])
+    rc, d, dt = run_json(["nolan", "search", "xiaohongshu", "AI Agent", "--limit", "3", "--json"])
     items = d.get("items") or []
     has_token = bool(items and all("xsec_token=" in (x.get("url") or "") for x in items))
     record("B3", "Xiaohongshu search (with xsec_token)", rc == 0 and has_token, dt, f"{len(items)} items")
 
-    rc, d, dt = run_json(["studio", "fetch", "invalid input with no link", "--json"])
+    rc, d, dt = run_json(["nolan", "fetch", "invalid input with no link", "--json"])
     ok_d1 = rc != 0 and isinstance(d, dict) and d.get("ok") is False and "Traceback" not in json.dumps(d)
     record("D1", "Invalid input rejected cleanly", ok_d1, dt, str(d.get("error", ""))[:60])
 

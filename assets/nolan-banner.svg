@@ -1,0 +1,248 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="title desc">
+  <title id="title">Little Nolan · NOLAN CLI · v0.2.0</title>
+  <desc id="desc">Isolated AI Content Research, Rendering &amp; Draft-Only Staging</desc>
+  <defs>
+    <radialGradient id="midnight" cx=".46" cy=".44" r=".68">
+      <stop stop-color="#29395E"/>
+      <stop offset=".68" stop-color="#1E2A47"/>
+      <stop offset="1" stop-color="#151D33"/>
+    </radialGradient>
+    <radialGradient id="warm">
+      <stop stop-color="#FFB554" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#FF966B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cool">
+      <stop stop-color="#40D6FF" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#28AFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shadow">
+      <stop stop-color="#060C21" stop-opacity=".82"/>
+      <stop offset="1" stop-color="#060C21" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="boots" cx=".36" cy=".56" r=".63">
+      <stop stop-color="#A5C1E3"/>
+      <stop offset=".6" stop-color="#617CAB"/>
+      <stop offset="1" stop-color="#334467"/>
+    </radialGradient>
+    <radialGradient id="ear-gold" cx=".3" cy=".25" r=".8">
+      <stop stop-color="#FFEB97"/>
+      <stop offset=".38" stop-color="#FBBF24"/>
+      <stop offset=".72" stop-color="#F59E0B"/>
+      <stop offset="1" stop-color="#E56A24"/>
+    </radialGradient>
+    <radialGradient id="ear-blue" cx=".3" cy=".25" r=".8">
+      <stop stop-color="#C0F7FF"/>
+      <stop offset=".4" stop-color="#38BDF8"/>
+      <stop offset=".75" stop-color="#0EA5E9"/>
+      <stop offset="1" stop-color="#2474CB"/>
+    </radialGradient>
+    <radialGradient id="porcelain" cx=".45" cy=".25" r=".8">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset=".48" stop-color="#FFF9F2"/>
+      <stop offset=".74" stop-color="#EAEFF8"/>
+      <stop offset=".94" stop-color="#C9D4E9"/>
+      <stop offset="1" stop-color="#A4B5D2"/>
+    </radialGradient>
+    <linearGradient id="bezel" x2="0" y2="1">
+      <stop stop-color="#A2AFCA"/>
+      <stop offset=".54" stop-color="#D9E3EF"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".5" cy=".07" r=".91">
+      <stop stop-color="#334467"/>
+      <stop offset=".68" stop-color="#10172A"/>
+      <stop offset="1" stop-color="#192440"/>
+    </radialGradient>
+    <linearGradient id="honey" x2=".28" y2="1">
+      <stop stop-color="#FF9953"/>
+      <stop offset=".45" stop-color="#F59E0B"/>
+      <stop offset=".83" stop-color="#FCD34D"/>
+      <stop offset="1" stop-color="#FFF0AA"/>
+    </linearGradient>
+    <linearGradient id="sky" x2=".28" y2="1">
+      <stop stop-color="#468FFD"/>
+      <stop offset=".42" stop-color="#0EA5E9"/>
+      <stop offset=".82" stop-color="#7DD3FC"/>
+      <stop offset="1" stop-color="#A6FBFF"/>
+    </linearGradient>
+    <linearGradient id="lens" x2=".18" y2="1">
+      <stop stop-color="#35446A"/>
+      <stop offset=".46" stop-color="#10162B"/>
+      <stop offset="1" stop-color="#070D20"/>
+    </linearGradient>
+    <linearGradient id="slate" x2="0" y2="1">
+      <stop stop-color="#64799E"/>
+      <stop offset=".35" stop-color="#354364"/>
+      <stop offset="1" stop-color="#202A47"/>
+    </linearGradient>
+    <linearGradient id="apricot" x2="0" y2="1">
+      <stop stop-color="#FFD679"/>
+      <stop offset=".55" stop-color="#FFAC58"/>
+      <stop offset="1" stop-color="#FF805B"/>
+    </linearGradient>
+    <linearGradient id="vanilla" x2="0" y2="1">
+      <stop stop-color="#FFFFF7"/>
+      <stop offset="1" stop-color="#FFE4B8"/>
+    </linearGradient>
+    <g id="pupil">
+      <circle r="41" fill="none" stroke="#121830" stroke-width="2.5" opacity=".3"/>
+      <circle r="35" fill="url(#lens)"/>
+      <path d="M-24 11Q-17 30 4 28" stroke="#899ECA" stroke-width="4" stroke-linecap="round" fill="none" opacity=".3"/>
+      <circle cx="-14" cy="-15" r="13.5" fill="#FFF"/>
+      <circle cx="16" cy="13" r="6" fill="#FFF"/>
+    </g>
+    <g id="boot">
+      <path d="M158 379C151 398 133 412 134 429C135 448 152 455 176 454C203 453 218 443 219 423L217 392Z" fill="url(#boots)"/>
+      <path d="M148 420Q155 412 166 414" fill="none" stroke="#D8EAFF" stroke-width="6" stroke-linecap="round" opacity=".72"/>
+    </g>
+    <g id="ear-shine" fill="none" stroke-linecap="round">
+      <path d="M64 261Q66 236 85 234" stroke="#FFF" stroke-width="8" opacity=".74"/>
+    </g>
+    <g id="stripes">
+      <path id="band" d="M170 97H196Q200 97 198 101L181 129Q179 132 176 132H151Q147 132 149 128L166 100Q168 97 170 97Z" fill="url(#apricot)"/>
+      <use xlink:href="#band" x="114"/>
+      <path d="M227 97H253Q257 97 255 101L238 129Q236 132 233 132H208Q204 132 206 128L223 100Q225 97 227 97Z M340 97C351 97 359 104 359 114C359 125 351 132 341 132H322Q318 132 320 128L337 100Q339 97 340 97Z" fill="url(#vanilla)"/>
+    </g>
+    <g id="little-nolan">
+      <rect width="512" height="512" rx="116" fill="url(#midnight)"/>
+      <rect x="1.5" y="1.5" width="509" height="509" rx="114.5" fill="none" stroke="#ADC6EC" stroke-width="3" opacity=".24"/>
+      <ellipse cx="138" cy="236" rx="137" ry="204" fill="url(#warm)"/>
+      <ellipse cx="378" cy="260" rx="133" ry="212" fill="url(#cool)"/>
+      <circle cx="75" cy="160" r="12" fill="#FFCE89" opacity=".12"/>
+      <circle cx="405" cy="104" r="18" fill="#7DD3FC" opacity=".1"/>
+      <circle cx="437" cy="137" r="6" fill="#A7EDFF" opacity=".22"/>
+      <ellipse cx="256" cy="451" rx="178" ry="28" fill="url(#shadow)"/>
+      <use xlink:href="#boot"/>
+      <use xlink:href="#boot" transform="translate(512 0) scale(-1 1)"/>
+      <ellipse cx="256" cy="396" rx="194" ry="47" fill="url(#shadow)"/>
+      <rect x="49" y="220" width="85" height="118" rx="42.5" fill="url(#ear-gold)"/>
+      <rect x="378" y="220" width="85" height="118" rx="42.5" fill="url(#ear-blue)"/>
+      <use xlink:href="#ear-shine"/>
+      <use xlink:href="#ear-shine" transform="translate(512 0) scale(-1 1)"/>
+      <path d="M256 144C385 144 430 162 430 275C430 385 391 411 256 411S82 385 82 275C82 162 127 144 256 144Z" fill="url(#porcelain)"/>
+      <path d="M96 239C103 172 145 153 249 152C358 151 402 168 416 224" fill="none" stroke="#FFF" stroke-width="9" stroke-linecap="round" opacity=".82"/>
+      <rect x="104" y="179" width="304" height="204" rx="78" fill="url(#bezel)"/>
+      <rect x="109" y="185" width="294" height="192" rx="73" fill="url(#glass)"/>
+      <path d="M127 246Q133 201 188 200H283" fill="none" stroke="#BCD8FF" stroke-width="6" stroke-linecap="round" opacity=".17"/>
+      <g transform="translate(186 269)">
+        <circle r="79" fill="url(#warm)"/>
+        <circle r="49" fill="url(#honey)"/>
+        <use xlink:href="#pupil"/>
+      </g>
+      <g transform="translate(326 269)">
+        <circle r="79" fill="url(#cool)"/>
+        <circle r="49" fill="url(#sky)"/>
+        <use xlink:href="#pupil"/>
+      </g>
+      <g fill="#FDA4AF" opacity=".91">
+        <ellipse cx="156" cy="332" rx="20" ry="10"/>
+        <ellipse cx="356" cy="332" rx="20" ry="10"/>
+      </g>
+      <g fill="#FFE6E5" opacity=".65">
+        <ellipse cx="149" cy="330" rx="5" ry="2.5"/>
+        <ellipse cx="349" cy="330" rx="5" ry="2.5"/>
+      </g>
+      <path d="M237 313C244 330 268 330 275 313" fill="none" stroke="#FFF6E9" stroke-width="10" stroke-linecap="round"/>
+      <g transform="translate(2 1) scale(.975) rotate(-8 238 152)">
+        <rect x="121" y="140" width="243" height="44" rx="22" fill="#3A395E" opacity=".16"/>
+        <rect x="111" y="129" width="254" height="50" rx="23" fill="url(#slate)" stroke="#131D34" stroke-width="5"/>
+        <use xlink:href="#stripes" transform="translate(0 267) scale(1 -1)"/>
+        <g transform="rotate(-10 135 132)">
+          <rect x="111" y="91" width="254" height="47" rx="22" fill="url(#slate)" stroke="#131D34" stroke-width="5"/>
+          <use xlink:href="#stripes"/>
+          <path d="M119 110Q122 97 138 97H341" fill="none" stroke="#FFF" stroke-opacity=".38" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <circle cx="135" cy="134" r="24" fill="#263250" stroke="#141F38" stroke-width="4"/>
+        <circle cx="135" cy="134" r="14" fill="url(#ear-gold)"/>
+        <circle cx="131" cy="129" r="4" fill="#FFF9DD"/>
+      </g>
+    </g>
+    <linearGradient id="cinema" x2="1" y2=".32">
+      <stop stop-color="#202C49"/>
+      <stop offset=".55" stop-color="#151D33"/>
+      <stop offset="1" stop-color="#1E2A47"/>
+    </linearGradient>
+    <linearGradient id="milk" x2="0" y2="1">
+      <stop stop-color="#FFFDF6"/>
+      <stop offset="1" stop-color="#F1F2FC"/>
+    </linearGradient>
+    <linearGradient id="reel-tint" x2=".83" y2="1">
+      <stop stop-color="#B5ECFF" stop-opacity=".19"/>
+      <stop offset="1" stop-color="#5DADEA" stop-opacity=".035"/>
+    </linearGradient>
+    <pattern id="sprockets" x="8" width="32" height="10" patternUnits="userSpaceOnUse">
+      <rect x="8" y="1" width="16" height="8" rx="4" fill="#BED1F2" opacity=".21"/>
+    </pattern>
+    <clipPath id="frame">
+      <rect width="1200" height="320" rx="32"/>
+    </clipPath>
+    <path id="letter-n" d="M10 73V15Q10 3 18 13L62 69Q70 79 70 67V9"/>
+    <g id="wordmark" fill="none" stroke-width="19" stroke-linecap="round" stroke-linejoin="round">
+      <use xlink:href="#letter-n"/>
+      <path d="M142 8C121 8 109 21 109 41S121 74 142 74 175 61 175 41 163 8 142 8Z"/>
+      <path d="M214 9V61Q214 73 226 73H263"/>
+      <path d="M294 73L317 16C321 6 331 6 335 16L358 73M305 53H347"/>
+      <use xlink:href="#letter-n" x="380"/>
+    </g>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="320" fill="url(#cinema)"/>
+    <ellipse cx="166" cy="156" rx="264" ry="214" fill="url(#warm)" opacity=".75"/>
+    <ellipse cx="1170" cy="90" rx="248" ry="265" fill="url(#cool)" opacity=".35"/>
+    <circle cx="1070" cy="284" r="182" fill="url(#warm)" opacity=".24"/>
+    <g transform="translate(1153 157) rotate(-16)">
+      <circle r="109" fill="none" stroke="#ABC9EE" stroke-width="5" opacity=".1"/>
+      <path fill="url(#reel-tint)" fill-rule="evenodd" d="M0 -99a99 99 0 1 0 0 198a99 99 0 1 0 0 -198
+        M0 -13a13 13 0 1 0 0 26a13 13 0 1 0 0 -26
+        M0 -85a25 25 0 1 0 0 50a25 25 0 1 0 0 -50
+        M57 -44a25 25 0 1 0 0 50a25 25 0 1 0 0 -50
+        M35 24a25 25 0 1 0 0 50a25 25 0 1 0 0 -50
+        M-35 24a25 25 0 1 0 0 50a25 25 0 1 0 0 -50
+        M-57 -44a25 25 0 1 0 0 50a25 25 0 1 0 0 -50"/>
+    </g>
+    <g fill="#FFD192">
+      <circle cx="1042" cy="79" r="12" opacity=".16"/>
+      <circle cx="1018" cy="101" r="4" opacity=".48"/>
+      <circle cx="1148" cy="256" r="25" opacity=".085"/>
+      <circle cx="312" cy="216" r="6" opacity=".23"/>
+    </g>
+    <g fill="#8CDCFF">
+      <circle cx="1086" cy="46" r="6" opacity=".32"/>
+      <circle cx="1026" cy="246" r="18" opacity=".1"/>
+      <circle cx="1000" cy="224" r="5" opacity=".33"/>
+      <circle cx="42" cy="98" r="13" opacity=".14"/>
+    </g>
+    <rect x="40" width="1120" height="10" transform="translate(0 14)" fill="url(#sprockets)"/>
+    <rect x="40" width="1120" height="10" transform="translate(0 296)" fill="url(#sprockets)"/>
+  </g>
+  <rect x="1" y="1" width="1198" height="318" rx="31" fill="none" stroke="#9BB6E6" stroke-width="2" opacity=".22"/>
+  <use xlink:href="#little-nolan" transform="translate(68 44) scale(.453125)"/>
+  <g transform="translate(351 64)" aria-label="NOLAN">
+    <use xlink:href="#wordmark" y="4" stroke="#95ACDE" opacity=".28"/>
+    <use xlink:href="#wordmark" stroke="url(#milk)"/>
+  </g>
+  <g font-family="Arial Rounded MT Bold, Arial, Helvetica, Liberation Sans, sans-serif">
+    <rect x="840" y="84" width="154" height="42" rx="21" fill="#FFBB69" fill-opacity=".12" stroke="#F7B86B" stroke-opacity=".55" stroke-width="1.5"/>
+    <text x="917" y="112" font-size="19" font-weight="bold" text-anchor="middle" fill="#FFD18B" letter-spacing=".8">CLI · v0.2.0</text>
+    <text x="351" y="191" font-family="Arial, Helvetica, Liberation Sans, sans-serif" font-size="22" letter-spacing=".3" fill="#D3DFF4">Isolated AI Content Research, Rendering &amp; Draft-Only Staging</text>
+    <g transform="translate(351 216)">
+      <g fill-opacity=".095" stroke-opacity=".28">
+        <rect width="220" height="42" rx="21" fill="#69D8FF" stroke="#69D8FF"/>
+        <rect x="234" width="186" height="42" rx="21" fill="#FFBD5B" stroke="#FFBD5B"/>
+        <rect x="434" width="164" height="42" rx="21" fill="#FFA3A1" stroke="#FFA3A1"/>
+      </g>
+      <g stroke-linejoin="round" stroke-linecap="round" stroke-width="2.3" fill="none">
+        <rect x="24" y="19" width="17" height="12" rx="4" stroke="#7EDFFF"/>
+        <path d="M27 19V16A5.5 5.5 0 0 1 38 16V19" stroke="#7EDFFF"/>
+        <rect x="254" y="13" width="22" height="16" rx="5" stroke="#FFCB78"/>
+        <path d="M263 18L268 21L263 24Z" stroke="#FFCB78" fill="#FFCB78"/>
+        <path transform="translate(4 0)" d="M455 24L467 12Q469 10 472 13T473 18L461 30L454 31ZM464 15L470 21" stroke="#FFADA8"/>
+      </g>
+      <g font-size="17" font-weight="bold">
+        <text x="54" y="27" fill="#C4EEFF">Isolated Sandbox</text>
+        <text x="288" y="27" fill="#FFE6BB">Local Render</text>
+        <text x="489" y="27" fill="#FFD0CC">Draft-Only</text>
+      </g>
+    </g>
+  </g>
+</svg>

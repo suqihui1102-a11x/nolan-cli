@@ -19,7 +19,7 @@ from urllib.parse import quote
 
 import httpx
 
-from ..core.workspace import ensure_inside_studio
+from ..core.workspace import ensure_inside_workspace
 
 MOBILE_UA = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) "
@@ -29,7 +29,7 @@ MOBILE_UA = (
 
 def parse_srt_to_transcript(srt_path: Path) -> str:
     """Clean an SRT file into deduplicated `[MM:SS] text` lines."""
-    raw = ensure_inside_studio(srt_path).read_text(encoding="utf-8", errors="ignore")
+    raw = ensure_inside_workspace(srt_path).read_text(encoding="utf-8", errors="ignore")
     blocks = re.split(r"\r?\n\s*\r?\n", raw.strip())
     lines: list[str] = []
     last_text = ""
@@ -54,7 +54,7 @@ def parse_srt_to_transcript(srt_path: Path) -> str:
 
 def probe_media_streams(media_path: Path) -> dict[str, Any]:
     """Return duration and whether video/audio streams exist."""
-    media_path = ensure_inside_studio(media_path)
+    media_path = ensure_inside_workspace(media_path)
     if not shutil.which("ffprobe"):
         return {"duration": 0.0, "has_video": False, "has_audio": False}
     proc = subprocess.run(
@@ -93,7 +93,7 @@ def probe_media_streams(media_path: Path) -> dict[str, Any]:
 
 
 def _download_with_ytdlp(url: str, out_dir: Path) -> tuple[Path | None, Path | None, str]:
-    out_dir = ensure_inside_studio(out_dir)
+    out_dir = ensure_inside_workspace(out_dir)
     if not shutil.which("yt-dlp"):
         raise RuntimeError("未找到 yt-dlp，请先安装（如 `uv tool install yt-dlp` 或 `brew install yt-dlp`）")
 
@@ -113,7 +113,7 @@ def _download_with_ytdlp(url: str, out_dir: Path) -> tuple[Path | None, Path | N
         "--no-warnings",
         "--print-json",
         "-o",
-        str(ensure_inside_studio(out_dir / "video.%(ext)s")),
+        str(ensure_inside_workspace(out_dir / "video.%(ext)s")),
         url,
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
@@ -137,8 +137,8 @@ def _download_with_ytdlp(url: str, out_dir: Path) -> tuple[Path | None, Path | N
 
 
 def _stream_video(url: str, out_dir: Path, **headers: str) -> Path:
-    dst = ensure_inside_studio(out_dir / "video.mp4")
-    partial = ensure_inside_studio(out_dir / "video.mp4.part")
+    dst = ensure_inside_workspace(out_dir / "video.mp4")
+    partial = ensure_inside_workspace(out_dir / "video.mp4.part")
     try:
         with httpx.stream(
             "GET", url, headers={"User-Agent": MOBILE_UA, **headers}, timeout=60.0, follow_redirects=True,
@@ -260,7 +260,7 @@ def _extract_frames_and_grids(video_path: Path, frames_dir: Path, duration: floa
     """Extract evenly spaced keyframes and pack into 3x2 contact-sheet grids."""
     if not shutil.which("ffmpeg"):
         return [], []
-    frames_dir = ensure_inside_studio(frames_dir)
+    frames_dir = ensure_inside_workspace(frames_dir)
     frames_dir.mkdir(parents=True, exist_ok=True)
     dur = duration if duration > 0 else 30.0
     target_count = min(max_frames, max(4, int(dur // 3)))
@@ -285,10 +285,10 @@ def _extract_frames_and_grids(video_path: Path, frames_dir: Path, duration: floa
     if proc.returncode != 0:
         return [], []
 
-    frames = sorted(str(ensure_inside_studio(p)) for p in frames_dir.glob("frame_*.jpg"))[:max_frames]
+    frames = sorted(str(ensure_inside_workspace(p)) for p in frames_dir.glob("frame_*.jpg"))[:max_frames]
     grids: list[str] = []
     for i in range(0, len(frames), 6):
-        grid_path = ensure_inside_studio(frames_dir / f"grid_{i // 6 + 1:02d}.jpg")
+        grid_path = ensure_inside_workspace(frames_dir / f"grid_{i // 6 + 1:02d}.jpg")
         subprocess.run(
             [
                 "ffmpeg",
@@ -322,7 +322,7 @@ def process_video_url(
     """Download media, transcribe speech (subtitles -> optional SenseVoice -> offline faster-whisper),
     and extract 3x2 keyframe grids when a video stream is present.
     """
-    out_dir = ensure_inside_studio(out_dir)
+    out_dir = ensure_inside_workspace(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     video_path: Path | None = None
     sub_path: Path | None = None
@@ -342,7 +342,7 @@ def process_video_url(
     else:
         video_path, sub_path, title = _download_with_ytdlp(url, out_dir)
 
-    if not video_path or not ensure_inside_studio(video_path).is_file():
+    if not video_path or not ensure_inside_workspace(video_path).is_file():
         raise RuntimeError("未能下载到有效音视频文件")
 
     stream_info = probe_media_streams(video_path)
@@ -351,11 +351,11 @@ def process_video_url(
     duration = round(stream_info["duration"], 2)
 
     def transcribe() -> tuple[str, str]:
-        if sub_path and ensure_inside_studio(sub_path).is_file():
+        if sub_path and ensure_inside_workspace(sub_path).is_file():
             text = parse_srt_to_transcript(sub_path)
             if text:
                 return text, f"subtitle ({sub_path.name})"
-        wav_path = ensure_inside_studio(out_dir / "audio.wav")
+        wav_path = ensure_inside_workspace(out_dir / "audio.wav")
         if not stream_info["has_audio"] or not _extract_audio_wav(video_path, wav_path):
             return "", "none"
         sf_key = os.environ.get("SILICONFLOW_API_KEY", "").strip()
@@ -379,7 +379,7 @@ def process_video_url(
         transcript_text, transcript_source = transcribe()
         warnings.append("媒体文件不包含视频流（可能为纯音频或抖音图文配音），已跳过抽帧并保留口播。")
 
-    transcript_path = ensure_inside_studio(out_dir / "transcript.txt")
+    transcript_path = ensure_inside_workspace(out_dir / "transcript.txt")
     if transcript_text:
         transcript_path.write_text(transcript_text + "\n", encoding="utf-8")
 
@@ -395,18 +395,18 @@ def process_video_url(
         "has_video_stream": stream_info["has_video"],
         "warnings": warnings,
     }
-    ensure_inside_studio(out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    ensure_inside_workspace(out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return summary
 
 
 def relocate_summary(stage: Path, final: Path) -> None:
-    path = ensure_inside_studio(final / "summary.json")
+    path = ensure_inside_workspace(final / "summary.json")
     if not path.is_file():
         return
     summary = json.loads(path.read_text(encoding="utf-8"))
 
     def moved(name: str) -> str:
-        return str(ensure_inside_studio(final / Path(name).relative_to(stage)))
+        return str(ensure_inside_workspace(final / Path(name).relative_to(stage)))
 
     for key in ("video_path", "transcript_path"):
         if summary.get(key):

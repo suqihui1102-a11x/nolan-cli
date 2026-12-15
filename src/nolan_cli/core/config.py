@@ -7,22 +7,22 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .workspace import ensure_inside_studio, get_studio_root
+from .workspace import ensure_inside_workspace, get_workspace_root
 
 
 def get_worktree_selector() -> str:
-    return f"path:{get_studio_root()}"
+    return f"path:{get_workspace_root()}"
 
 
 def default_config(
     workspace_dir: Path | None = None,
     profile_id: str = "",
-    profile_label: str = "creator-studio",
+    profile_label: str = "nolan-studio",
     repo_id: str = "",
-    brand: str = "Creator Studio",
+    brand: str = "Nolan Studio",
     bot_name: str = "",
 ) -> dict[str, Any]:
-    ws = str((workspace_dir or get_studio_root()).expanduser().resolve())
+    ws = str((workspace_dir or get_workspace_root()).expanduser().resolve())
     return {
         "profile_id": profile_id,
         "profile_label": profile_label,
@@ -66,18 +66,18 @@ def default_config(
 
 
 def load_config(allow_missing: bool = False) -> dict[str, Any]:
-    cfg_path = ensure_inside_studio(get_studio_root() / "state" / "config.json")
+    cfg_path = ensure_inside_workspace(get_workspace_root() / "state" / "config.json")
     if not cfg_path.exists():
         if allow_missing:
             return {}
         raise FileNotFoundError(
-            f"未找到配置文件：{cfg_path}。请先运行 `studio init` 初始化隔离工作区。"
+            f"未找到配置文件：{cfg_path}。请先运行 `nolan init` 初始化隔离工作区。"
         )
     return json.loads(cfg_path.read_text(encoding="utf-8"))
 
 
 def save_config(cfg: dict[str, Any]) -> Path:
-    cfg_path = ensure_inside_studio(get_studio_root() / "state" / "config.json")
+    cfg_path = ensure_inside_workspace(get_workspace_root() / "state" / "config.json")
     cfg_path.parent.mkdir(parents=True, exist_ok=True)
     cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return cfg_path

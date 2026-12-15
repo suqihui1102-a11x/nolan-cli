@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import get_worktree_selector, load_config
-from .workspace import ensure_inside_studio
+from .workspace import ensure_inside_workspace
 
 
 class BrowserIsolationError(RuntimeError):
@@ -41,7 +41,7 @@ def _run_orca(args: list[str], timeout: float = 30) -> dict[str, Any]:
     return data.get("result") or {}
 
 
-def ensure_orca_isolated_setup(workspace_dir: Path, profile_label: str = "creator-studio") -> tuple[str, str]:
+def ensure_orca_isolated_setup(workspace_dir: Path, profile_label: str = "nolan-studio") -> tuple[str, str]:
     """Idempotently create or reuse an isolated Orca browser profile and bind it to workspace_dir."""
     res = _run_orca(["tab", "profile", "list", "--json"])
     profiles = res.get("profiles") or []
@@ -62,7 +62,7 @@ def ensure_orca_isolated_setup(workspace_dir: Path, profile_label: str = "creato
     if not profile_id:
         raise BrowserIsolationError(f"创建 Orca 隔离 Profile 失败：{profile}")
 
-    ws_str = str(ensure_inside_studio(workspace_dir))
+    ws_str = str(ensure_inside_workspace(workspace_dir))
     repos_res = _run_orca(["repo", "list", "--json"])
     repos = repos_res.get("repos") or []
     repo = next((r for r in repos if r.get("path") == ws_str), None)
@@ -80,7 +80,7 @@ def verify_isolated_profile() -> dict[str, Any]:
     cfg = load_config()
     profile_id = cfg.get("profile_id")
     if not profile_id:
-        raise BrowserIsolationError("state/config.json 缺少 profile_id，请运行 `studio init` 绑定隔离浏览器 Profile")
+        raise BrowserIsolationError("state/config.json 缺少 profile_id，请运行 `nolan init` 绑定隔离浏览器 Profile")
 
     return _verified_profile(os.getpid(), get_worktree_selector(), profile_id).copy()
 
@@ -195,7 +195,7 @@ def close_tab(page_id: str) -> None:
 
 
 def upload(page_id: str, selector: str, files: list[Path]) -> dict[str, Any]:
-    checked = [ensure_inside_studio(f) for f in files]
+    checked = [ensure_inside_workspace(f) for f in files]
     if any(not p.is_file() or "," in str(p) for p in checked):
         raise ValueError("上传路径无效")
     return _run_orca([

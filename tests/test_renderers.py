@@ -8,17 +8,17 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from studio_cli.media import cards, video
-from studio_cli.media.cards import find_chrome_binary, validate_xhs_copy
+from nolan_cli.media import cards, video
+from nolan_cli.media.cards import find_chrome_binary, validate_xhs_copy
 
 
 class RendererTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name).resolve() / "studio"
+        self.root = Path(tmp.name).resolve() / "nolan"
         self.root.mkdir()
-        env = mock.patch.dict(os.environ, {"CREATOR_STUDIO_HOME": str(self.root)})
+        env = mock.patch.dict(os.environ, {"NOLAN_HOME": str(self.root)})
         env.start()
         self.addCleanup(env.stop)
 
@@ -31,7 +31,7 @@ class RendererTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             fake = Path(td) / "fake-chrome"
             fake.write_text("#!/bin/sh\n", encoding="utf-8")
-            with mock.patch.dict(os.environ, {"STUDIO_CHROME_BIN": str(fake)}):
+            with mock.patch.dict(os.environ, {"NOLAN_CHROME_BIN": str(fake)}):
                 self.assertEqual(find_chrome_binary(), str(fake))
 
 
@@ -85,7 +85,9 @@ class RendererTests(unittest.TestCase):
         self.assertEqual([Path(p).name for p in result["images"]],
                          ["card_01_cover.png", "card_02.png", "card_03.png", "card_04.png"])
         for i, path in enumerate(result["images"], 1):
-            self.assertIn(f"{i:02d} / 04", Path(path).read_text())
+            html = Path(path).read_text()
+            self.assertIn(f"{i:02d} / 04", html)
+            self.assertIn("Nolan Studio", html)
 
     @mock.patch.object(cards, "find_chrome_binary", return_value="fake-chrome")
     def test_cards_partial_failure_preserves_existing_files(self, chrome):

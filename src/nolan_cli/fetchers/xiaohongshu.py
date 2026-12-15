@@ -144,7 +144,7 @@ def _fetch_xiaohongshu(url: str, stage_dir: Path, keep_tab: bool = False) -> dic
             "platform": "xiaohongshu",
             "url": data.get("url") or resolved_url,
             "error": data.get("reason") or "当前笔记暂时无法浏览",
-            "hint": "小红书直接访问 /explore/<id> 需要携带 xsec_token；请使用 `studio search xiaohongshu` 返回的完整链接或 App 分享的 xhslink 短链。",
+            "hint": "小红书直接访问 /explore/<id> 需要携带 xsec_token；请使用 `nolan search xiaohongshu` 返回的完整链接或 App 分享的 xhslink 短链。",
         }
 
     if not isinstance(data, dict) or not data.get("ready"):

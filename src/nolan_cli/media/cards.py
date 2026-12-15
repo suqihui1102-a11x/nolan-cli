@@ -8,13 +8,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from ..core.workspace import directory_commit_lock, ensure_inside_studio, temporary_dir
+from ..core.workspace import directory_commit_lock, ensure_inside_workspace, temporary_dir
 from .template import _build_card_html, _default_brand
 
 
 def find_chrome_binary() -> str:
     """Cross-platform discovery for Chrome / Chromium / Edge headless binary."""
-    env_bin = os.environ.get("STUDIO_CHROME_BIN", "").strip()
+    env_bin = os.environ.get("NOLAN_CHROME_BIN", "").strip()
     if env_bin and Path(env_bin).exists():
         return env_bin
 
@@ -39,7 +39,7 @@ def find_chrome_binary() -> str:
             return found
 
     raise RuntimeError(
-        "未找到 Chrome / Chromium 可执行文件。请安装 Chrome/Chromium，或通过环境变量 STUDIO_CHROME_BIN 指定路径。"
+        "未找到 Chrome / Chromium 可执行文件。请安装 Chrome/Chromium，或通过环境变量 NOLAN_CHROME_BIN 指定路径。"
     )
 
 
@@ -56,10 +56,10 @@ def validate_xhs_copy(title: str, body: str) -> list[str]:
 def _render_html_to_png(html_content: str, out_png: Path, width: int, height: int) -> None:
     """Render local HTML to crisp PNG using a disposable isolated Chrome profile (zero host cookie access)."""
     chrome_bin = find_chrome_binary()
-    out_png = ensure_inside_studio(out_png)
+    out_png = ensure_inside_workspace(out_png)
     out_png.parent.mkdir(parents=True, exist_ok=True)
 
-    with temporary_dir(out_png.parent, ".studio_chrome_") as tmp_path:
+    with temporary_dir(out_png.parent, ".nolan_chrome_") as tmp_path:
         screenshot = tmp_path / "card.png"
         html_file = tmp_path / "card.html"
         profile_dir = tmp_path / "profile"
@@ -86,9 +86,9 @@ def _render_html_to_png(html_content: str, out_png: Path, width: int, height: in
 
 def render_cards(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]:
     """Render a set of 3:4 (1080x1440) knowledge cards from a JSON spec."""
-    spec_file = ensure_inside_studio(spec_path)
+    spec_file = ensure_inside_workspace(spec_path)
     spec = json.loads(spec_file.read_text(encoding="utf-8"))
-    target_dir = ensure_inside_studio(out_dir or (spec_file.parent / "exports" / "xiaohongshu"))
+    target_dir = ensure_inside_workspace(out_dir or (spec_file.parent / "exports" / "xiaohongshu"))
     target_dir.mkdir(parents=True, exist_ok=True)
 
     theme = spec.get("theme", "editorial")
@@ -117,7 +117,7 @@ def render_cards(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]
             footer_right=f"{page_no:02d} / {total_pages:02d}",
         )
         png_path = target_dir / f"card_{page_no:02d}_cover.png"
-        jobs.append((html_str, ensure_inside_studio(png_path)))
+        jobs.append((html_str, ensure_inside_workspace(png_path)))
 
     for idx, slide in enumerate(slides, 1):
         page_no += 1
@@ -135,10 +135,10 @@ def render_cards(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]
             footer_right=f"{page_no:02d} / {total_pages:02d}",
         )
         png_path = target_dir / f"card_{page_no:02d}.png"
-        jobs.append((html_str, ensure_inside_studio(png_path)))
+        jobs.append((html_str, ensure_inside_workspace(png_path)))
 
-    with temporary_dir(target_dir, ".studio_cards_batch_") as stage_dir:
-        staged_jobs = [(html, ensure_inside_studio(stage_dir / path.name), path) for html, path in jobs]
+    with temporary_dir(target_dir, ".nolan_cards_batch_") as stage_dir:
+        staged_jobs = [(html, ensure_inside_workspace(stage_dir / path.name), path) for html, path in jobs]
         with ThreadPoolExecutor(max_workers=4) as pool:
             tasks = [pool.submit(_render_html_to_png, html, staged, width, height) for html, staged, _ in staged_jobs]
             for task in tasks:

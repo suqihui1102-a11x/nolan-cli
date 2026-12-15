@@ -7,19 +7,19 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from studio_cli import stagers
-from studio_cli.core import browser
-from studio_cli.core.browser import BrowserIsolationError, extract_browser_page_id, parse_orca_eval_result
-from studio_cli.core.config import save_config
+from nolan_cli import stagers
+from nolan_cli.core import browser
+from nolan_cli.core.browser import BrowserIsolationError, extract_browser_page_id, parse_orca_eval_result
+from nolan_cli.core.config import save_config
 
 
 class BrowserTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name).resolve() / "studio"
+        self.root = Path(tmp.name).resolve() / "nolan"
         self.root.mkdir()
-        env = mock.patch.dict(os.environ, {"CREATOR_STUDIO_HOME": str(self.root)})
+        env = mock.patch.dict(os.environ, {"NOLAN_HOME": str(self.root)})
         env.start()
         self.addCleanup(env.stop)
 
@@ -45,7 +45,7 @@ class BrowserTests(unittest.TestCase):
             save_config({"profile_id": "b"})
             with self.assertRaises(BrowserIsolationError):
                 browser.verify_isolated_profile()
-            with mock.patch.dict(os.environ, {"CREATOR_STUDIO_HOME": str(self.root / "other")}):
+            with mock.patch.dict(os.environ, {"NOLAN_HOME": str(self.root / "other")}):
                 save_config({"profile_id": "a"})
                 browser.verify_isolated_profile()
             self.assertEqual(run.call_count, 3)
@@ -206,7 +206,7 @@ class DraftTests(unittest.TestCase):
     def test_bili_draft_or_dry_run_only(self, run, which):
         stagers.stage_bilibili_article("title", "body")
         self.assertEqual(run.call_args.args[0][:3], ["bili", "article", "draft"])
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CREATOR_STUDIO_HOME": tmp}):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NOLAN_HOME": tmp}):
             stagers.stage_bilibili_video_dry_run(Path(tmp) / "demo.mp4", "title", [])
             self.assertEqual(run.call_args.args[0][:4], ["bili", "--dry-run", "upload", "video"])
             run.return_value.returncode = 1

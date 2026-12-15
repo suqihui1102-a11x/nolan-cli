@@ -13,16 +13,16 @@ from .. import __version__
 from ..media.cards import find_chrome_binary
 from .browser import ensure_orca_isolated_setup, verify_isolated_profile
 from .config import default_config, load_config, save_config
-from .workspace import ensure_inside_studio, get_studio_root
+from .workspace import ensure_inside_workspace, get_workspace_root
 
 
 def initialize(args: argparse.Namespace) -> dict[str, Any]:
-    """Initialize isolated studio workspace, config.json, and optional Orca isolated browser profile."""
+    """初始化工作区、config.json 和可选的 Orca 隔离浏览器 Profile。"""
     if args.dir:
-        os.environ["CREATOR_STUDIO_HOME"] = str(Path(args.dir).expanduser().resolve())
-    root = get_studio_root()
+        os.environ["NOLAN_HOME"] = str(Path(args.dir).expanduser().resolve())
+    root = get_workspace_root()
     for sub in ("inbox", "projects", "templates", "state"):
-        ensure_inside_studio(root / sub).mkdir(parents=True, exist_ok=True)
+        ensure_inside_workspace(root / sub).mkdir(parents=True, exist_ok=True)
 
     existing = load_config(allow_missing=True)
     profile_id = str(existing.get("profile_id") or "")
@@ -43,7 +43,7 @@ def initialize(args: argparse.Namespace) -> dict[str, Any]:
         profile_id=profile_id,
         profile_label=args.profile_label,
         repo_id=repo_id,
-        brand=args.brand or existing.get("brand") or "Creator Studio",
+        brand=args.brand or existing.get("brand") or "Nolan Studio",
         bot_name=args.bot_name if args.bot_name is not None else str(existing.get("bot_name") or ""),
     )
     # 再次初始化时保留用户配置。
@@ -60,25 +60,25 @@ def initialize(args: argparse.Namespace) -> dict[str, Any]:
         "profile_id": profile_id or None,
         "repo_id": repo_id or None,
         "next_steps": [
-            "Run `studio doctor` to verify tools & isolation.",
-            "If using Orca, run `studio browser login xiaohongshu` / `studio browser login douyin` once to sign in inside the isolated profile.",
+            "Run `nolan doctor` to verify tools & isolation.",
+            "If using Orca, run `nolan browser login xiaohongshu` / `nolan browser login douyin` once to sign in inside the isolated profile.",
             "Optional for Bilibili: `uv tool install bili-agent && bili auth login`.",
         ],
     }
 
 
 def doctor() -> dict[str, Any]:
-    root = get_studio_root()
+    root = get_workspace_root()
     cfg = load_config(allow_missing=True)
     checks: list[dict[str, Any]] = []
 
     def add(name: str, ok: bool, detail: str, required: bool = True) -> None:
         checks.append({"check": name, "ok": ok, "required": required, "detail": detail})
 
-    missing_dirs = [d for d in ("inbox", "projects", "templates", "state") if not ensure_inside_studio(root / d).is_dir()]
-    add("workspace_dirs", not missing_dirs, f"{root}" if not missing_dirs else f"缺少目录: {missing_dirs}（请运行 `studio init`）")
+    missing_dirs = [d for d in ("inbox", "projects", "templates", "state") if not ensure_inside_workspace(root / d).is_dir()]
+    add("workspace_dirs", not missing_dirs, f"{root}" if not missing_dirs else f"缺少目录: {missing_dirs}（请运行 `nolan init`）")
 
-    add("config_json", bool(cfg), f"{root / 'state' / 'config.json'}" if cfg else "缺少 state/config.json（请运行 `studio init`）")
+    add("config_json", bool(cfg), f"{root / 'state' / 'config.json'}" if cfg else "缺少 state/config.json（请运行 `nolan init`）")
 
     try:
         chrome = find_chrome_binary()
@@ -107,7 +107,7 @@ def doctor() -> dict[str, Any]:
             add(
                 "orca_repo_binding",
                 bound,
-                f"repoId={repo.get('id')} browserProfileId={repo.get('browserProfileId')}" if repo else "未在 Orca 注册工作区（可运行 `studio init`）",
+                f"repoId={repo.get('id')} browserProfileId={repo.get('browserProfileId')}" if repo else "未在 Orca 注册工作区（可运行 `nolan init`）",
                 required=orca_configured,
             )
         except Exception as e:

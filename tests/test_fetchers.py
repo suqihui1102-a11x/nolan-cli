@@ -10,22 +10,22 @@ from unittest import mock
 
 import httpx
 
-from studio_cli import fetchers, searchers
-from studio_cli.core.browser import BrowserIsolationError
-from studio_cli.core.workspace import load_fetched_index
-from studio_cli.fetchers import bilibili, douyin, extract_url_and_platform, xiaohongshu, youtube
-from studio_cli.fetchers.bilibili import _format_bili_comments, _format_bili_subtitles
-from studio_cli.media import video_pipeline as pipeline
-from studio_cli.media.video_pipeline import parse_srt_to_transcript
+from nolan_cli import fetchers, searchers
+from nolan_cli.core.browser import BrowserIsolationError
+from nolan_cli.core.workspace import load_fetched_index
+from nolan_cli.fetchers import bilibili, douyin, extract_url_and_platform, xiaohongshu, youtube
+from nolan_cli.fetchers.bilibili import _format_bili_comments, _format_bili_subtitles
+from nolan_cli.media import video_pipeline as pipeline
+from nolan_cli.media.video_pipeline import parse_srt_to_transcript
 
 
 class FetcherTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name).resolve() / "studio"
+        self.root = Path(tmp.name).resolve() / "nolan"
         self.root.mkdir()
-        env = mock.patch.dict(os.environ, {"CREATOR_STUDIO_HOME": str(self.root)})
+        env = mock.patch.dict(os.environ, {"NOLAN_HOME": str(self.root)})
         env.start()
         self.addCleanup(env.stop)
 

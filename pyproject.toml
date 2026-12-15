@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "creator-studio-cli"
+name = "nolan-cli"
 version = "0.2.0"
 description = "Isolated personal AI content research, card/video rendering, and draft-only multi-platform staging CLI."
 readme = "README.md"
@@ -18,11 +18,11 @@ dependencies = [
 ]
 
 [project.scripts]
-studio = "studio_cli.main:main"
+nolan = "nolan_cli.main:main"
 
 [project.urls]
-Homepage = "https://github.com/suqihui1102-a11x/creator-studio-cli"
-Repository = "https://github.com/suqihui1102-a11x/creator-studio-cli"
+Homepage = "https://github.com/suqihui1102-a11x/nolan-cli"
+Repository = "https://github.com/suqihui1102-a11x/nolan-cli"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/studio_cli"]
+packages = ["src/nolan_cli"]

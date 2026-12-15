@@ -215,4 +215,4 @@ def _build_card_html(
 
 def _default_brand() -> str:
     cfg = load_config(allow_missing=True)
-    return str(cfg.get("brand") or "Creator Studio")
+    return str(cfg.get("brand") or "Nolan Studio")

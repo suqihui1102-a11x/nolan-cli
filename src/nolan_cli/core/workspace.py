@@ -12,17 +12,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
 
-DEFAULT_STUDIO_ROOT = Path.home() / "creator-studio"
+DEFAULT_WORKSPACE_ROOT = Path.home() / "nolan-studio"
 
 
-def get_studio_root() -> Path:
-    env = os.environ.get("CREATOR_STUDIO_HOME", "").strip()
-    return Path(env).expanduser().resolve() if env else DEFAULT_STUDIO_ROOT.resolve()
+def get_workspace_root() -> Path:
+    env = os.environ.get("NOLAN_HOME", "").strip()
+    return Path(env).expanduser().resolve() if env else DEFAULT_WORKSPACE_ROOT.resolve()
 
 
-def ensure_inside_studio(target: Path) -> Path:
-    """Hard guard: block any read/write artifact path outside the isolated studio workspace."""
-    root = get_studio_root()
+def ensure_inside_workspace(target: Path) -> Path:
+    """禁止读写隔离工作区以外的产物。"""
+    root = get_workspace_root()
     resolved = target.expanduser().resolve()
     if resolved != root and root not in resolved.parents:
         raise ValueError(f"隔离违规：路径 {resolved} 不在工作区 {root} 之内")
@@ -31,15 +31,15 @@ def ensure_inside_studio(target: Path) -> Path:
 
 @contextmanager
 def temporary_dir(parent: Path, prefix: str) -> Iterator[Path]:
-    parent = ensure_inside_studio(parent)
+    parent = ensure_inside_workspace(parent)
     parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent, prefix=prefix) as tmp:
-        yield ensure_inside_studio(Path(tmp))
+        yield ensure_inside_workspace(Path(tmp))
 
 
 @contextmanager
 def _exclusive_lock(lock_path: Path) -> Iterator[None]:
-    lock = ensure_inside_studio(lock_path)
+    lock = ensure_inside_workspace(lock_path)
     lock.parent.mkdir(parents=True, exist_ok=True)
     with lock.open("a+b") as handle:
         if os.name == "nt":
@@ -58,19 +58,19 @@ def _exclusive_lock(lock_path: Path) -> Iterator[None]:
 @contextmanager
 def directory_commit_lock(target_dir: Path) -> Iterator[None]:
     """Cross-process commit lock scoped to a workspace target directory (stored under state/locks)."""
-    resolved = ensure_inside_studio(target_dir)
+    resolved = ensure_inside_workspace(target_dir)
     key = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:16]
-    lock_path = get_studio_root() / "state" / "locks" / f"commit-{key}.lock"
+    lock_path = get_workspace_root() / "state" / "locks" / f"commit-{key}.lock"
     with _exclusive_lock(lock_path):
         yield
 
 
 @contextmanager
 def _locked_index() -> Iterator[Path]:
-    state = ensure_inside_studio(get_studio_root() / "state")
+    state = ensure_inside_workspace(get_workspace_root() / "state")
     with _exclusive_lock(state / "fetched-index.lock"):
         # 锁文件独立于被替换的索引，避免 os.replace 破坏锁语义。
-        yield ensure_inside_studio(state / "fetched-index.json")
+        yield ensure_inside_workspace(state / "fetched-index.json")
 
 
 def _read_index(path: Path) -> list[dict[str, Any]]:
@@ -81,12 +81,12 @@ def _read_index(path: Path) -> list[dict[str, Any]]:
         if not isinstance(items, list):
             raise ValueError("索引必须是列表")
     except ValueError:
-        backup = ensure_inside_studio(path.with_name(f"{path.name}.corrupt.{time.time_ns()}"))
+        backup = ensure_inside_workspace(path.with_name(f"{path.name}.corrupt.{time.time_ns()}"))
         os.replace(path, backup)
         return []
     return [
         item for item in items
-        if isinstance(item, dict) and (not item.get("dir") or ensure_inside_studio(Path(item["dir"])).exists())
+        if isinstance(item, dict) and (not item.get("dir") or ensure_inside_workspace(Path(item["dir"])).exists())
     ]
 
 
@@ -104,7 +104,7 @@ def append_fetched_index(entry: dict[str, Any]) -> None:
         entry.setdefault("fetched_at", datetime.now().isoformat(timespec="seconds"))
         items.insert(0, entry)
         tmp = tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False)
-        temp_path = ensure_inside_studio(Path(tmp.name))
+        temp_path = ensure_inside_workspace(Path(tmp.name))
         try:
             with tmp:
                 json.dump(items, tmp, ensure_ascii=False, indent=2)

@@ -7,28 +7,28 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from studio_cli.core.config import default_config, get_worktree_selector, load_config, save_config
-from studio_cli.core.workspace import append_fetched_index, ensure_inside_studio, get_studio_root, load_fetched_index
+from nolan_cli.core.config import default_config, get_worktree_selector, load_config, save_config
+from nolan_cli.core.workspace import append_fetched_index, ensure_inside_workspace, get_workspace_root, load_fetched_index
 
 
 class WorkspaceTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name).resolve() / "studio"
+        self.root = Path(tmp.name).resolve() / "nolan"
         self.root.mkdir()
-        env = mock.patch.dict(os.environ, {"CREATOR_STUDIO_HOME": str(self.root)})
+        env = mock.patch.dict(os.environ, {"NOLAN_HOME": str(self.root)})
         env.start()
         self.addCleanup(env.stop)
 
-    def test_inside_studio_guard_allows_workspace_paths(self):
-        root = get_studio_root()
-        self.assertEqual(ensure_inside_studio(root / "inbox" / "demo"), self.root / "inbox" / "demo")
+    def test_inside_workspace_guard_allows_workspace_paths(self):
+        root = get_workspace_root()
+        self.assertEqual(ensure_inside_workspace(root / "inbox" / "demo"), self.root / "inbox" / "demo")
 
-    def test_inside_studio_guard_blocks_outside_and_traversal(self):
+    def test_inside_workspace_guard_blocks_outside_and_traversal(self):
         for bad in (self.root.parent / "other-project", self.root / ".." / "other-project"):
             with self.assertRaises(ValueError):
-                ensure_inside_studio(bad)
+                ensure_inside_workspace(bad)
 
     def test_default_config_and_save_inside_custom_home(self):
         path = save_config(default_config(workspace_dir=self.root, brand="My Studio"))
@@ -42,7 +42,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(get_worktree_selector(), f"path:{self.root}")
 
     def test_symlink_escape_for_config_index_and_inbox(self):
-        from studio_cli.fetchers import fetch_item
+        from nolan_cli.fetchers import fetch_item
 
         state = self.root / "state"
         state.mkdir()
@@ -56,7 +56,7 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_index_sixteen_processes(self):
         script = (
-            "import sys; from studio_cli.core.workspace import append_fetched_index; "
+            "import sys; from nolan_cli.core.workspace import append_fetched_index; "
             "sys.stdin.readline(); append_fetched_index({'url':sys.argv[1]})"
         )
         writers = [

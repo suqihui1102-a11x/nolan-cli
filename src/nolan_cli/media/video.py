@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from ..core.workspace import directory_commit_lock, ensure_inside_studio, temporary_dir
+from ..core.workspace import directory_commit_lock, ensure_inside_workspace, temporary_dir
 from .cards import _render_html_to_png
 from .template import _build_card_html, _default_brand
 
@@ -52,7 +52,7 @@ def _fmt_srt_ts(sec: float) -> str:
 
 def render_video(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]:
     """Synthesize a narrated 9:16 or 16:9 MP4 with edge-tts voiceover, visual slides, cover PNG, and SRT."""
-    spec_file = ensure_inside_studio(spec_path)
+    spec_file = ensure_inside_workspace(spec_path)
     spec = json.loads(spec_file.read_text(encoding="utf-8"))
     aspect = spec.get("aspect", "9:16")
     if aspect == "16:9":
@@ -62,7 +62,7 @@ def render_video(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]
         width, height = 1080, 1920
         default_sub = "douyin"
 
-    target_dir = ensure_inside_studio(out_dir or (spec_file.parent / "exports" / default_sub))
+    target_dir = ensure_inside_workspace(out_dir or (spec_file.parent / "exports" / default_sub))
     target_dir.mkdir(parents=True, exist_ok=True)
 
     voice = spec.get("voice", "zh-CN-XiaoxiaoNeural")
@@ -74,9 +74,9 @@ def render_video(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]
         raise ValueError("video spec 缺少 scenes 分镜列表")
 
     out_name = spec.get("output_name", f"video_{aspect.replace(':', 'x')}.mp4")
-    final_mp4 = ensure_inside_studio(target_dir / out_name)
-    srt_path = ensure_inside_studio(final_mp4.with_suffix(".srt"))
-    cover_png = ensure_inside_studio(target_dir / "cover.png")
+    final_mp4 = ensure_inside_workspace(target_dir / out_name)
+    srt_path = ensure_inside_workspace(final_mp4.with_suffix(".srt"))
+    cover_png = ensure_inside_workspace(target_dir / "cover.png")
     if final_mp4.suffix.lower() != ".mp4" or len({final_mp4, srt_path, cover_png}) != 3:
         raise ValueError("请指定有效的 MP4 文件名")
 
@@ -91,12 +91,12 @@ def render_video(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]
         if not speech:
             raise ValueError(f"第 {idx} 个分镜缺少 speech 口播文本")
         speeches.append(speech)
-        images.append(ensure_inside_studio(Path(sc["image"])) if sc.get("image") else None)
+        images.append(ensure_inside_workspace(Path(sc["image"])) if sc.get("image") else None)
 
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise RuntimeError("缺少 ffmpeg 或 ffprobe")
 
-    with temporary_dir(target_dir, ".studio_video_") as work_dir:
+    with temporary_dir(target_dir, ".nolan_video_") as work_dir:
         indices = range(1, len(scenes) + 1)
 
         async def narrate() -> None:

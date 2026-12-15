@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 import httpx
 
 from ..core.config import slugify
-from ..core.workspace import append_fetched_index, ensure_inside_studio, get_studio_root, temporary_dir
+from ..core.workspace import append_fetched_index, ensure_inside_workspace, get_workspace_root, temporary_dir
 from ..media.video_pipeline import process_video_url, relocate_summary
 
 USER_AGENT = (
@@ -67,7 +67,7 @@ def _resolve_redirect(url: str) -> str:
 def _download_images(urls: list[str], images_dir: Path, referer: str) -> list[str]:
     if not urls:
         return []
-    images_dir = ensure_inside_studio(images_dir)
+    images_dir = ensure_inside_workspace(images_dir)
     images_dir.mkdir(parents=True, exist_ok=True)
     with httpx.Client(
         follow_redirects=True, timeout=15.0, headers={"User-Agent": USER_AGENT, "Referer": referer},
@@ -82,7 +82,7 @@ def _download_images(urls: list[str], images_dir: Path, referer: str) -> list[st
                 return None
             ctype = response.headers.get("content-type", "")
             ext = ".png" if "png" in ctype else ".webp" if "webp" in ctype else ".jpg"
-            dst = ensure_inside_studio(images_dir / f"img_{idx:02d}{ext}")
+            dst = ensure_inside_workspace(images_dir / f"img_{idx:02d}{ext}")
             dst.write_bytes(response.content)
             return str(dst)
 
@@ -91,28 +91,28 @@ def _download_images(urls: list[str], images_dir: Path, referer: str) -> list[st
 
 
 def _finish_run(stage: Path, platform: str, title: str, url: str) -> Path:
-    stage = ensure_inside_studio(stage)
+    stage = ensure_inside_workspace(stage)
     day = datetime.now().strftime("%Y-%m-%d")
     short_hash = hashlib.md5(url.encode("utf-8")).hexdigest()[:6]
     name = f"{day}-{platform}-{slugify(title, 32)}-{short_hash}"
-    final = ensure_inside_studio(stage.parent / name)
+    final = ensure_inside_workspace(stage.parent / name)
     try:
         final.mkdir()
     except FileExistsError:
         # 重复采集保留上一次的目录，索引仍按 URL 指向最新结果。
-        final = ensure_inside_studio(stage.parent / f"{name}-{stage.name[-8:]}")
+        final = ensure_inside_workspace(stage.parent / f"{name}-{stage.name[-8:]}")
         final.mkdir()
     for item in stage.iterdir():
         if item.is_symlink():
             raise ValueError("采集产物不能是符号链接")
-        os.replace(ensure_inside_studio(item), ensure_inside_studio(final / item.name))
+        os.replace(ensure_inside_workspace(item), ensure_inside_workspace(final / item.name))
     relocate_summary(stage, final)
     return final
 
 
 def _write_note(final: Path, lines: list[str], meta: dict[str, Any]) -> dict[str, Any]:
-    ensure_inside_studio(final / "note.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    ensure_inside_studio(final / "meta.json").write_text(
+    ensure_inside_workspace(final / "note.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ensure_inside_workspace(final / "meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
     )
     append_fetched_index({key: meta[key] for key in ("platform", "title", "url", "dir", "note_path")})
@@ -163,7 +163,7 @@ def _fetch_video_platform(
             fast_mode = "douyin_browser_note"
 
     if fast_transcript:
-        ensure_inside_studio(stage_dir / "transcript.txt").write_text(fast_transcript + "\n", encoding="utf-8")
+        ensure_inside_workspace(stage_dir / "transcript.txt").write_text(fast_transcript + "\n", encoding="utf-8")
 
     bvid = details.get("bvid")
     bili_data = details.get("info") or {}
@@ -187,13 +187,13 @@ def _fetch_video_platform(
 
     title = fast_title or summary_data.get("title") or bili_data.get("title") or bvid or f"{platform}-video"
     final_dir = _finish_run(stage_dir, platform, str(title), resolved_url)
-    transcript_path = ensure_inside_studio(final_dir / "transcript.txt")
+    transcript_path = ensure_inside_workspace(final_dir / "transcript.txt")
     transcript_text = transcript_path.read_text(encoding="utf-8") if transcript_path.exists() else fast_transcript
-    frames_dir = ensure_inside_studio(final_dir / "frames")
-    grids = sorted(str(ensure_inside_studio(p)) for p in frames_dir.glob("grid_*.jpg"))
+    frames_dir = ensure_inside_workspace(final_dir / "frames")
+    grids = sorted(str(ensure_inside_workspace(p)) for p in frames_dir.glob("grid_*.jpg"))
     frames = list(frames_dir.glob("frame_*.jpg"))
-    images = ensure_inside_studio(final_dir / "images")
-    saved_images = sorted(str(ensure_inside_studio(p)) for p in images.glob("*"))
+    images = ensure_inside_workspace(final_dir / "images")
+    saved_images = sorted(str(ensure_inside_workspace(p)) for p in images.glob("*"))
 
     if not summary_data and not fast_mode:
         return {
@@ -285,7 +285,7 @@ def fetch_item(
     with_frames: bool = False,
 ) -> dict[str, Any]:
     url, platform = extract_url_and_platform(raw_input)
-    with temporary_dir(get_studio_root() / "inbox", f".{platform}_") as stage_dir:
+    with temporary_dir(get_workspace_root() / "inbox", f".{platform}_") as stage_dir:
         if platform in ("douyin", "bilibili", "youtube"):
             return _fetch_video_platform(
                 url, platform, stage_dir, whisper_model=whisper_model, with_frames=with_frames, keep_tab=keep_tab,
