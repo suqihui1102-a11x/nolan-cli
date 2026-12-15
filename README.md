@@ -1,4 +1,4 @@
-![Nolan CLI](./assets/nolan-banner.svg)
+![Nolan CLI](./assets/nolan-banner.png)
 
 # nolan-cli (`nolan`)
 
