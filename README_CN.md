@@ -20,7 +20,7 @@
    - `nolan stage` 负责上传素材、校验小红书字数红线（标题 ≤20 字 / 正文 ≤1000 字）、预填标题正文，并支持点击「暂存离开 / 存草稿」或留在预览页；
    - 代码级守卫**明确拒绝点击任何包含“发布”字样的按钮**，最终审核与发布始终由本人完成，极大降低平台风控风险。
 3. **极速通道优先 + 自包含视频管线**：
-   - **B 站**：优先通过 [`bili-agent`](https://github.com/kukemc/bili-cli) 秒拉官方字幕与置顶/热门评论（约 2–6 秒）；
+   - **B 站**：优先直连公开接口，登录受限或缺失的详情单独回退到 [`bili-agent`](https://github.com/kukemc/bili-cli)；
    - **YouTube**：优先秒拉字幕，需要看画面细节时追加 `--with-frames` 抽取 3×2 关键帧网格图；
    - **抖音**：先通过隔离浏览器提取完整文案、抖音官方「章节要点」、高清图文与热门评论；内置独立视频处理管线（`yt-dlp` / 移动端分享页 + `ffmpeg` 流检测防纯音频报错 + 可选 `SILICONFLOW_API_KEY` 云端 SenseVoice 或离线 `faster-whisper`）；
    - **小红书**：搜索自动保留并规范化 `xsec_token` 链接（避免裸链接 404），支持抓取正文、本地下载配图与热门评论，并在遇到 404 时精准拦截不污染 `inbox/`；
@@ -127,7 +127,7 @@ nolan update                    # 更新已安装的工具
 nolan update --source .         # 也可指定可信的本地项目路径或 Git URL
 ```
 
-默认工作区为 `~/nolan-studio`，可用 `NOLAN_HOME` 覆盖。离线生成卡片时，可用 `NOLAN_CHROME_BIN` 指定 Chrome 或 Chromium 的可执行文件路径。
+默认工作区为 `~/nolan-studio`，可用 `NOLAN_HOME` 覆盖。渲染的 PNG、配音 MP3 和分段 MP4 缓存在工作区的 `state/cache/`，更换字体等需要强制重渲时，可在渲染结束后清理该目录。离线生成卡片时，可用 `NOLAN_CHROME_BIN` 指定 Chrome 或 Chromium 的可执行文件路径。
 
 ## 接入 AI Agent Skill
 

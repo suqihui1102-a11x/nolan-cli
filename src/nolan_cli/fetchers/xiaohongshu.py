@@ -4,6 +4,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from ..core.browser import close_tab, open_isolated_tab, wait_for_eval
 from . import _download_images, _finish_run, _resolve_redirect, _write_note
@@ -126,7 +127,7 @@ XHS_EXTRACT_JS = r"""
 
 def _fetch_xiaohongshu(url: str, stage_dir: Path, keep_tab: bool = False) -> dict[str, Any]:
     """Fetch a Xiaohongshu note (text, images, and top comments) via isolated Orca browser."""
-    resolved_url = _resolve_redirect(url)
+    resolved_url = _resolve_redirect(url) if urlparse(url).hostname in {"xhslink.com", "www.xhslink.com"} else url
     page_id = open_isolated_tab(resolved_url, focus=False)
     data = wait_for_eval(
         page_id,

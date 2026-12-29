@@ -128,7 +128,7 @@ def _fetch_video_platform(
     keep_tab: bool = False,
 ) -> dict[str, Any]:
     """Fetch Douyin / Bilibili / YouTube content into isolated workspace inbox."""
-    resolved_url = _resolve_redirect(url) if platform in ("bilibili", "douyin") else url
+    resolved_url = _resolve_redirect(url) if urlparse(url).hostname in {"b23.tv", "www.b23.tv", "v.douyin.com"} else url
     details: dict[str, Any] = {}
     douyin: dict[str, Any] = {}
     fast_mode = None

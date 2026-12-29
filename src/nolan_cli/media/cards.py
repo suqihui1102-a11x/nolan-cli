@@ -1,14 +1,28 @@
 """隔离 Chrome 渲染与小红书文案校验。"""
 
+import base64
 import json
 import os
 import shutil
+import signal
 import subprocess
+import threading
+import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
-from ..core.workspace import directory_commit_lock, ensure_inside_workspace, temporary_dir
+from websockets.exceptions import WebSocketException
+from websockets.sync.client import ClientConnection, connect
+
+from ..core.workspace import (
+    directory_commit_lock,
+    ensure_inside_workspace,
+    temporary_dir,
+)
+from .cache import CacheEntry
 from .template import _build_card_html, _default_brand
 
 
@@ -53,35 +67,117 @@ def validate_xhs_copy(title: str, body: str) -> list[str]:
     return warnings
 
 
-def _render_html_to_png(html_content: str, out_png: Path, width: int, height: int) -> None:
-    """Render local HTML to crisp PNG using a disposable isolated Chrome profile (zero host cookie access)."""
-    chrome_bin = find_chrome_binary()
-    out_png = ensure_inside_workspace(out_png)
-    out_png.parent.mkdir(parents=True, exist_ok=True)
+class _Tab:
+    """每个截图线程独占一条 CDP 连接和一个页面，命令按序收发。"""
 
-    with temporary_dir(out_png.parent, ".nolan_chrome_") as tmp_path:
-        screenshot = tmp_path / "card.png"
-        html_file = tmp_path / "card.html"
-        profile_dir = tmp_path / "profile"
-        html_file.write_text(html_content, encoding="utf-8")
+    def __init__(self, ws: ClientConnection):
+        self.ws = ws
+        self.seq = 0
+        self.session = ""
+        target = self.call("Target.createTarget", url="about:blank")
+        self.session = self.call("Target.attachToTarget", targetId=target["targetId"], flatten=True)["sessionId"]
+        self.frame = self.call("Page.getFrameTree")["frameTree"]["frame"]["id"]
 
-        cmd = [
-            chrome_bin,
-            "--headless=new",
-            "--disable-gpu",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--hide-scrollbars",
-            f"--user-data-dir={profile_dir}",
-            f"--window-size={width},{height}",
-            "--force-device-scale-factor=1",
-            f"--screenshot={screenshot}",
-            html_file.as_uri(),
-        ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-        if proc.returncode != 0 or not screenshot.exists() or screenshot.stat().st_size == 0:
-            raise RuntimeError(f"HTML 渲染 PNG 失败 (rc={proc.returncode}): {(proc.stderr or proc.stdout)[:400]}")
-        os.replace(screenshot, out_png)
+    def call(self, method: str, **params: Any) -> dict[str, Any]:
+        self.seq += 1
+        message = {"id": self.seq, "method": method, "params": params}
+        if self.session:
+            message["sessionId"] = self.session
+        self.ws.send(json.dumps(message))
+        deadline = time.monotonic() + 30
+        while True:
+            response = json.loads(self.ws.recv(timeout=deadline - time.monotonic()))
+            if response.get("id") == self.seq:
+                if "error" in response:
+                    raise RuntimeError(f"Chrome CDP 调用失败：{method}")
+                return response["result"]
+
+    def capture(self, html: str, width: int, height: int) -> bytes:
+        self.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
+        self.call("Page.setDocumentContent", frameId=self.frame, html=html)
+        self.call("Runtime.evaluate", expression="document.fonts.ready.then(() => true)", awaitPromise=True)
+        png = self.call("Page.captureScreenshot", format="png", captureBeyondViewport=True)
+        return base64.b64decode(png["data"], validate=True)
+
+
+class ChromeBatch:
+    def __init__(self, profile: Path):
+        self.profile = ensure_inside_workspace(profile)
+        self.local = threading.local()
+        self.lock = threading.Lock()
+        self.process: subprocess.Popen[bytes] | None = None
+        self.url = ""
+        self.connections: list[ClientConnection] = []
+
+    def _start(self) -> str:
+        self.process = subprocess.Popen([
+            find_chrome_binary(), "--headless=new", "--disable-gpu", "--hide-scrollbars",
+            "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+            "--force-device-scale-factor=1", f"--user-data-dir={self.profile}",
+            "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", "about:blank",
+        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=os.name == "posix")
+        # 只信任本次新建的 Profile，绝不探测宿主浏览器端口。
+        port_file = self.profile / "DevToolsActivePort"
+        deadline = time.monotonic() + 30
+        while self.process.poll() is None and time.monotonic() < deadline:
+            if port_file.is_file():
+                lines = port_file.read_text().splitlines()
+                if len(lines) == 2 and lines[1].startswith("/devtools/browser/"):
+                    return f"ws://127.0.0.1:{int(lines[0])}{lines[1]}"
+            time.sleep(0.02)
+        raise RuntimeError("隔离 Chrome 启动失败或超时")
+
+    def render(self, html: str, dest: Path, width: int, height: int) -> None:
+        dest = ensure_inside_workspace(dest)
+        entry = CacheEntry("png", "cdp-v1", html, width, height)
+        if entry.restore(dest):
+            return
+        if not hasattr(self.local, "tab"):
+            with self.lock:
+                if self.process is None:
+                    self.url = self._start()
+                if not self.url:
+                    raise RuntimeError("隔离 Chrome 未就绪")
+                ws = connect(self.url, proxy=None, max_size=None, compression=None, close_timeout=1)
+                self.connections.append(ws)
+            self.local.tab = _Tab(ws)
+        dest.write_bytes(self.local.tab.capture(html, width, height))
+        entry.store(dest)
+
+    def close(self) -> None:
+        proc = self.process
+        if proc is None:
+            return
+        try:
+            if self.connections:
+                with suppress(WebSocketException, OSError):
+                    self.connections[0].send('{"id":0,"method":"Browser.close"}')
+            else:
+                with suppress(ProcessLookupError):
+                    proc.terminate()
+            proc.wait(timeout=3)
+        except BaseException as exc:
+            # 即使 Ctrl-C 打断优雅退出，也先回收本批独立进程组，再把中断交还调用者。
+            if os.name == "posix":
+                with suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+            proc.wait()
+            if not isinstance(exc, subprocess.TimeoutExpired):
+                raise
+        finally:
+            for ws in self.connections:
+                ws.close()
+
+
+@contextmanager
+def chrome_batch(stage: Path) -> Iterator[ChromeBatch]:
+    batch = ChromeBatch(stage / "profile")
+    try:
+        yield batch
+    finally:
+        batch.close()
 
 
 def render_cards(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]:
@@ -139,8 +235,8 @@ def render_cards(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]
 
     with temporary_dir(target_dir, ".nolan_cards_batch_") as stage_dir:
         staged_jobs = [(html, ensure_inside_workspace(stage_dir / path.name), path) for html, path in jobs]
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            tasks = [pool.submit(_render_html_to_png, html, staged, width, height) for html, staged, _ in staged_jobs]
+        with chrome_batch(stage_dir) as batch, ThreadPoolExecutor(max_workers=4) as pool:
+            tasks = [pool.submit(batch.render, html, staged, width, height) for html, staged, _ in staged_jobs]
             for task in tasks:
                 task.result()
         # 整批卡片全部渲染成功后再加锁提交，避免中途失败留下新旧混杂成品。

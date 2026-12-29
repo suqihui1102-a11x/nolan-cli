@@ -2,15 +2,22 @@
 
 import asyncio
 import json
+import math
 import os
 import shutil
+import struct
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from ..core.workspace import directory_commit_lock, ensure_inside_workspace, temporary_dir
-from .cards import _render_html_to_png
+from ..core.workspace import (
+    directory_commit_lock,
+    ensure_inside_workspace,
+    temporary_dir,
+)
+from .cache import CacheEntry, digest
+from .cards import chrome_batch
 from .template import _build_card_html, _default_brand
 
 
@@ -99,14 +106,18 @@ def render_video(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]
     with temporary_dir(target_dir, ".nolan_video_") as work_dir:
         indices = range(1, len(scenes) + 1)
 
-        async def narrate() -> None:
-            sem = asyncio.Semaphore(4)
-
-            async def synth(idx: int) -> None:
-                async with sem:
-                    await _tts_generate(speeches[idx - 1], work_dir / f"scene_{idx:02d}.mp3", voice, rate)
-
-            await asyncio.gather(*(synth(i) for i in indices))
+        async def synth(idx: int) -> float:
+            text = speeches[idx - 1]
+            audio = work_dir / f"scene_{idx:02d}.mp3"
+            entry = CacheEntry("mp3", "edge-tts-v1", text, voice, rate)
+            async with sem:
+                cached = entry.restore(audio)
+                if not cached:
+                    await _tts_generate(text, audio, voice, rate)
+                duration = await asyncio.to_thread(_probe_duration, audio)
+                if not cached:
+                    entry.store(audio)
+                return duration
 
         def render_slide(idx: int) -> None:
             sc = scenes[idx - 1]
@@ -128,43 +139,73 @@ def render_video(spec_path: Path, out_dir: Path | None = None) -> dict[str, Any]
                 footer_left=brand,
                 footer_right=f"{idx:02d} / {len(scenes):02d}",
             )
-            _render_html_to_png(html_str, slide_png, width, height)
+            batch.render(html_str, slide_png, width, height)
 
-        def encode(idx: int) -> float:
-            audio = work_dir / f"scene_{idx:02d}.mp3"
-            duration = _probe_duration(audio)
-            cmd = [
-                "ffmpeg", "-y", "-loop", "1", "-framerate", "2", "-i", str(audio.with_suffix(".png")),
-                "-i", str(audio), "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage",
-                "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-vf",
-                f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
-                "-t", str(duration), "-r", "30", str(work_dir / f"seg_{idx:02d}.mp4"),
+        def encode(idx: int, duration: float) -> float:
+            image = work_dir / f"scene_{idx:02d}.png"
+            segment = work_dir / f"seg_{idx:02d}.mp4"
+            # 自定义图片可能是任意比例的 JPEG；只对尺寸已确认的 PNG 省略缩放。
+            with image.open("rb") as stream:
+                header = stream.read(24)
+            filters = []
+            if not (header.startswith(b"\x89PNG\r\n\x1a\n") and header[16:24] == struct.pack(">II", width, height)):
+                filters.append(f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                               f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2")
+            filters.append("tpad=stop_mode=clone:stop=-1")
+            opts = [
+                "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage",
+                "-an", "-pix_fmt", "yuv420p", "-vf", ",".join(filters),
+                "-t", str(math.ceil(duration * 30) / 30), "-r", "30", "-fps_mode", "cfr",
             ]
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-            if proc.returncode:
-                raise RuntimeError(f"ffmpeg 合成第 {idx} 段失败")
+            entry = CacheEntry("mp4", "still-video-v2", digest(image), width, height, opts)
+            if not entry.restore(segment):
+                cmd = ["ffmpeg", "-y", "-framerate", "30", "-i", str(image), *opts, str(segment)]
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
+                if proc.returncode:
+                    raise RuntimeError(f"ffmpeg 合成第 {idx} 段失败")
+                entry.store(segment)
             return duration
 
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            slides = [pool.submit(render_slide, idx) for idx in indices]
-            asyncio.run(narrate())
-            for slide in slides:
-                slide.result()
-            durations = list(pool.map(encode, indices))
+        async def compose() -> list[float]:
+            loop = asyncio.get_running_loop()
+
+            async def scene(idx: int) -> float:
+                duration, _ = await asyncio.gather(synth(idx), loop.run_in_executor(slides, render_slide, idx))
+                return await loop.run_in_executor(encoders, encode, idx, duration)
+
+            return list(await asyncio.gather(*(scene(idx) for idx in indices)))
+
+        with (chrome_batch(work_dir) as batch, ThreadPoolExecutor(max_workers=4) as slides,
+              ThreadPoolExecutor(max_workers=4) as encoders):
+            sem = asyncio.Semaphore(4)
+            durations = asyncio.run(compose())
 
         cursor = 0.0
         entries = []
+        segments = []
+        previous_us = 0
         for idx, duration in enumerate(durations, 1):
             entries.append(f"{idx}\n{_fmt_srt_ts(cursor)} --> {_fmt_srt_ts(cursor + duration)}\n{speeches[idx - 1]}\n")
             cursor += duration
+            # 累计口播时间对齐到最近一帧，避免逐段舍入漂移或拼接后变成可变帧率。
+            end_us = round(round(cursor * 30) * 1_000_000 / 30)
+            span_us = end_us - previous_us
+            previous_us = end_us
+            # outpoint 为开区间；向前移 1 微秒，排除时间戳恰在舍入边界上的多余帧。
+            segments.append(f"file 'seg_{idx:02d}.mp4'\nduration {span_us / 1e6:.6f}\noutpoint {(span_us - 1) / 1e6:.6f}\n")
         subtitles = work_dir / "video.srt"
         subtitles.write_text("\n".join(entries), encoding="utf-8")
         concat = work_dir / "concat.txt"
-        concat.write_text("".join(f"file 'seg_{idx:02d}.mp4'\n" for idx in indices), encoding="utf-8")
+        concat.write_text("".join(segments), encoding="utf-8")
+        # 视频按帧拼接，口播按解码样本连续计时，只编码一次 AAC，避免逐镜编码延迟引发 DTS 回退。
+        narration = work_dir / "narration.txt"
+        narration.write_text("".join(f"file 'scene_{idx:02d}.mp3'\n" for idx in indices), encoding="utf-8")
         movie = work_dir / "video.mp4"
         proc = subprocess.run([
-            "ffmpeg", "-y", "-f", "concat", "-i", str(concat), "-c", "copy", "-movflags", "+faststart", str(movie),
-        ], capture_output=True, text=True, timeout=120)
+            "ffmpeg", "-y", "-f", "concat", "-i", str(concat), "-f", "concat", "-i", str(narration),
+            "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-af", "asetpts=N/SR/TB",
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(movie),
+        ], capture_output=True, text=True, timeout=120, check=False)
         if proc.returncode or not movie.is_file() or not movie.stat().st_size:
             raise RuntimeError("ffmpeg 拼接成片失败")
 
