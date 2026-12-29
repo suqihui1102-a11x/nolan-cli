@@ -20,7 +20,7 @@ Use `nolan` to research public content, turn a script into cards or narrated vid
    - Staging commands (`nolan stage`) upload media, fill title/body copy, and optionally save to **Drafts** (`暂存离开` / `bili article draft`).
    - Code-level guards **explicitly refuse to click any button containing "发布" (Publish)**—the final publish click always stays with the human owner.
 3. **Fast Paths First, Full Pipeline When Needed**:
-   - **Bilibili**: fetches official subtitles + hot comments in ~2–6s via [`bili-agent`](https://github.com/kukemc/bili-cli) (`bili` CLI).
+   - **Bilibili**: uses public HTTP APIs first, with [`bili-agent`](https://github.com/kukemc/bili-cli) as a fallback for restricted or unavailable details.
    - **YouTube**: fetches metadata & subtitles directly via `yt-dlp`, with optional `--with-frames` 3×2 keyframe contact sheets.
    - **Douyin**: extracts full copy, official AI chapter breakdowns, gallery images, and top comments via isolated browser, plus a self-contained fallback video/audio pipeline (`yt-dlp` / mobile share + `ffmpeg` + optional SiliconFlow SenseVoice or offline `faster-whisper`).
    - **Xiaohongshu**: preserves `xsec_token` from search results so fetched links open cleanly without 404 blocks, downloads original images, and extracts top comments.
@@ -147,7 +147,7 @@ nolan update --source .         # Or install from a trusted local checkout or Gi
 
 ## Optional Environment Variables
 
-- `NOLAN_HOME`: Override default workspace directory (`~/nolan-studio`).
+- `NOLAN_HOME`: Override default workspace directory (`~/nolan-studio`). Rendered PNGs, narration MP3s and MP4 segments are cached under `state/cache/` in this workspace. Remove that directory between runs to force a fresh render, for example after changing fonts.
 - `NOLAN_CHROME_BIN`: Override Chrome/Chromium executable path for offline HTML-to-PNG card rendering.
 - `SILICONFLOW_API_KEY`: Optional cloud ASR via SiliconFlow SenseVoiceSmall (transcribes long audio in seconds; falls back to offline `faster-whisper` when unset).
 - `DOUYIN_API_BASE`: Optional local `Douyin_TikTok_Download_API` base URL.

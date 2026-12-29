@@ -12,14 +12,13 @@ import os
 import re
 import shutil
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
-from ..core.workspace import ensure_inside_workspace
+from ..core.workspace import ensure_inside_workspace, temporary_dir
 
 MOBILE_UA = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) "
@@ -209,30 +208,18 @@ def _download_douyin_mobile_share(url: str, out_dir: Path) -> tuple[Path, str]:
         return _stream_video(play_url, out_dir, Referer="https://www.iesdouyin.com/"), title
 
 
-def _extract_audio_wav(media_path: Path, wav_path: Path) -> bool:
-    if not shutil.which("ffmpeg"):
-        return False
-    proc = subprocess.run(
-        ["ffmpeg", "-y", "-i", str(media_path), "-vn", "-ac", "1", "-ar", "16000", "-f", "wav", str(wav_path)],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    return proc.returncode == 0 and wav_path.exists() and wav_path.stat().st_size > 1000
-
-
-def _transcribe_siliconflow(wav_path: Path, api_key: str) -> str:
-    """Optional cloud ASR via SiliconFlow FunAudioLLM/SenseVoiceSmall."""
-    with httpx.Client(timeout=120.0) as client:
-        with wav_path.open("rb") as f:
-            resp = client.post(
-                "https://api.siliconflow.cn/v1/audio/transcriptions",
-                headers={"Authorization": f"Bearer {api_key}"},
-                data={"model": "FunAudioLLM/SenseVoiceSmall"},
-                files={"file": (wav_path.name, f, "audio/wav")},
-            )
-            resp.raise_for_status()
-            return (resp.json().get("text") or "").strip()
+def _transcribe_siliconflow(audio_path: Path, api_key: str) -> str:
+    """SiliconFlow 的 SenseVoiceSmall 转录接口支持 MP3。"""
+    mime = "audio/mpeg" if audio_path.suffix == ".mp3" else "audio/wav"
+    with httpx.Client(timeout=120.0) as client, audio_path.open("rb") as f:
+        resp = client.post(
+            "https://api.siliconflow.cn/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            data={"model": "FunAudioLLM/SenseVoiceSmall"},
+            files={"file": (audio_path.name, f, mime)},
+        )
+        resp.raise_for_status()
+        return (resp.json().get("text") or "").strip()
 
 
 def _transcribe_faster_whisper(wav_path: Path, model_size: str = "base") -> str:
@@ -256,60 +243,64 @@ def _transcribe_faster_whisper(wav_path: Path, model_size: str = "base") -> str:
     return proc.stdout.strip()
 
 
-def _extract_frames_and_grids(video_path: Path, frames_dir: Path, duration: float, max_frames: int = 12) -> tuple[list[str], list[str]]:
-    """Extract evenly spaced keyframes and pack into 3x2 contact-sheet grids."""
-    if not shutil.which("ffmpeg"):
-        return [], []
-    frames_dir = ensure_inside_workspace(frames_dir)
-    frames_dir.mkdir(parents=True, exist_ok=True)
-    dur = duration if duration > 0 else 30.0
-    target_count = min(max_frames, max(4, int(dur // 3)))
-    fps = target_count / max(dur, 1.0)
-
-    proc = subprocess.run(
-        [
-            "ffmpeg",
-            "-y",
-            "-i",
-            str(video_path),
-            "-vf",
-            f"fps={fps:.4f},scale=960:-2",
-            "-q:v",
-            "3",
-            str(frames_dir / "frame_%03d.jpg"),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    if proc.returncode != 0:
-        return [], []
-
-    frames = sorted(str(ensure_inside_workspace(p)) for p in frames_dir.glob("frame_*.jpg"))[:max_frames]
+def _extract_media(
+    media: Path, out_dir: Path, duration: float, max_frames: int, *,
+    video: bool, audio: bool, compress: bool,
+) -> tuple[list[str], list[str], Path | None, Path | None]:
+    """一次解码，采样后分流到原始帧和 3×2 拼图；音轨同时输出离线 WAV 和可选云端 MP3。"""
+    frames: list[str] = []
     grids: list[str] = []
-    for i in range(0, len(frames), 6):
-        grid_path = ensure_inside_workspace(frames_dir / f"grid_{i // 6 + 1:02d}.jpg")
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-y",
-                "-start_number",
-                str(i + 1),
-                "-i",
-                str(frames_dir / "frame_%03d.jpg"),
-                "-frames:v",
-                "1",
-                "-vf",
-                "tile=3x2:padding=4:color=black,scale=1440:-2",
-                str(grid_path),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        if grid_path.exists():
-            grids.append(str(grid_path))
-    return frames, grids
+    wav = mp3 = None
+    if not shutil.which("ffmpeg") or not ((video and max_frames > 0) or audio):
+        return frames, grids, wav, mp3
+    inputs = ["ffmpeg", "-y", "-i", str(ensure_inside_workspace(media))]
+    images: list[str] = []
+    sound: list[str] = []
+    compressed: list[str] = []
+    if video and max_frames > 0:
+        dur = duration if duration > 0 else 30.0
+        fps = min(max_frames, max(4, int(dur // 3))) / max(dur, 1.0)
+        images = [
+            "-filter_complex",
+            (f"[0:v:0]fps={fps:.4f},trim=end_frame={max_frames},scale=960:-2,split[frame][sample];"
+            "[sample]tile=3x2:padding=4:color=black,scale=1440:-2[grid]"),
+            "-map", "[frame]", "-q:v", "3", "-fps_mode", "passthrough", "frame_%03d.jpg",
+            "-map", "[grid]", "-fps_mode", "passthrough", "grid_%02d.jpg",
+        ]
+    if audio:
+        sound = ["-map", "0:a:0", "-ac", "1", "-ar", "16000", "audio.wav"]
+        if compress:
+            compressed = ["-map", "0:a:0", "-ac", "1", "-ar", "16000", "-b:a", "32k", "audio.mp3"]
+
+    with temporary_dir(out_dir, ".nolan_extract_") as stage:
+        def run(outputs: list[str]) -> bool:
+            return subprocess.run(inputs + outputs, cwd=stage, capture_output=True, timeout=120, check=False).returncode == 0
+
+        ok = run(images + sound + compressed)
+        # 可选 MP3 编码器缺失或单路损坏时，保留原本可独立成功的产物。
+        if not ok and compressed:
+            compressed = []
+            ok = run(images + sound)
+        video_ok = audio_ok = ok
+        if not ok and images and sound:
+            video_ok = run(images)
+            audio_ok = run(sound)
+
+        if video_ok and images:
+            frames_dir = ensure_inside_workspace(out_dir / "frames")
+            frames_dir.mkdir(parents=True, exist_ok=True)
+            for pattern, paths in (("frame_*.jpg", frames), ("grid_*.jpg", grids)):
+                for path in sorted(stage.glob(pattern)):
+                    dest = ensure_inside_workspace(frames_dir / path.name)
+                    os.replace(path, dest)
+                    paths.append(str(dest))
+        if audio_ok and sound and (stage / "audio.wav").stat().st_size > 1000:
+            wav = ensure_inside_workspace(out_dir / "audio.wav")
+            os.replace(stage / "audio.wav", wav)
+            if compressed and (stage / "audio.mp3").stat().st_size > 0:
+                mp3 = ensure_inside_workspace(out_dir / "audio.mp3")
+                os.replace(stage / "audio.mp3", mp3)
+    return frames, grids, wav, mp3
 
 
 def process_video_url(
@@ -350,33 +341,31 @@ def process_video_url(
         raise RuntimeError("ffprobe 未检测到音视频流")
     duration = round(stream_info["duration"], 2)
 
-    def transcribe() -> tuple[str, str]:
-        if sub_path and ensure_inside_workspace(sub_path).is_file():
-            text = parse_srt_to_transcript(sub_path)
-            if text:
-                return text, f"subtitle ({sub_path.name})"
-        wav_path = ensure_inside_workspace(out_dir / "audio.wav")
-        if not stream_info["has_audio"] or not _extract_audio_wav(video_path, wav_path):
-            return "", "none"
-        sf_key = os.environ.get("SILICONFLOW_API_KEY", "").strip()
+    transcript_text = ""
+    transcript_source = "none"
+    if sub_path and ensure_inside_workspace(sub_path).is_file():
+        transcript_text = parse_srt_to_transcript(sub_path)
+        if transcript_text:
+            transcript_source = f"subtitle ({sub_path.name})"
+
+    need_audio = stream_info["has_audio"] and not transcript_text
+    sf_key = os.environ.get("SILICONFLOW_API_KEY", "").strip() if need_audio else ""
+    frames, grids, wav, mp3 = _extract_media(
+        video_path, out_dir, duration, max_frames, video=stream_info["has_video"],
+        audio=need_audio, compress=bool(sf_key),
+    )
+    if wav:
         if sf_key:
             try:
-                text = _transcribe_siliconflow(wav_path, sf_key)
-                if text:
-                    return text, "siliconflow_sensevoice"
+                transcript_text = _transcribe_siliconflow(mp3 or wav, sf_key)
+                if transcript_text:
+                    transcript_source = "siliconflow_sensevoice"
             except (httpx.HTTPError, ValueError, RuntimeError):
                 warnings.append("SiliconFlow ASR 失败，回退离线 faster-whisper")
-        return _transcribe_faster_whisper(wav_path, model_size=whisper_model), f"faster_whisper ({whisper_model})"
-
-    frames: list[str] = []
-    grids: list[str] = []
-    if stream_info["has_video"]:
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            speech = pool.submit(transcribe)
-            frames, grids = _extract_frames_and_grids(video_path, out_dir / "frames", duration, max_frames=max_frames)
-            transcript_text, transcript_source = speech.result()
-    else:
-        transcript_text, transcript_source = transcribe()
+        if not transcript_text:
+            transcript_text = _transcribe_faster_whisper(wav, model_size=whisper_model)
+            transcript_source = f"faster_whisper ({whisper_model})"
+    if not stream_info["has_video"]:
         warnings.append("媒体文件不包含视频流（可能为纯音频或抖音图文配音），已跳过抽帧并保留口播。")
 
     transcript_path = ensure_inside_workspace(out_dir / "transcript.txt")

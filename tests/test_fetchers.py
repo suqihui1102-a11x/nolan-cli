@@ -101,18 +101,70 @@ class FetcherTests(unittest.TestCase):
                 self.assertEqual(item["author"], "作者")
                 self.assertEqual(item["url"], "https://www.bilibili.com/video/BVdemo")
 
-    def test_four_bili_calls_and_skip_subtitle(self):
+    def test_public_bili_parallel_details_and_skip_subtitle(self):
         for frames in (True, False):
-            sync = threading.Barrier(3 if frames else 4, timeout=5)
+            sync = threading.Barrier(2 if frames else 3, timeout=5)
 
-            def query(args):
-                sync.wait()
-                return {"data": {"items": [{"content": "台词"}]}} if args[1] == "subtitle" else None
+            def get(url, params=None, barrier=sync):
+                if url.endswith("/view"):
+                    data = {"title": "标题", "aid": 1, "cid": 2, "owner": {"mid": 3}}
+                elif url.endswith(".json"):
+                    return mock.Mock(json=lambda: {"body": [{"content": "台词"}]})
+                else:
+                    barrier.wait()
+                    if url.endswith("/reply"):
+                        self.assertEqual(params["sort"], 2)
+                        row = {"rpid": 1, "member": {"uname": "某人"}, "content": {"message": "置顶"}}
+                        data = {"upper": {"top": row}, "replies": [row]}
+                    elif url.endswith("/get"):
+                        self.assertEqual(params["up_mid"], 3)
+                        data = {"model_result": {"summary": "总结"}}
+                    else:
+                        self.assertEqual(params["cid"], 2)
+                        data = {"subtitle": {"subtitles": [{"subtitle_url": "//aisubtitle.hdslb.com/sub.json"}]}}
+                return mock.Mock(json=lambda: {"code": 0, "data": data})
 
-            with mock.patch.object(bilibili, "_run_bili_json", side_effect=query) as calls:
-                data = bilibili.fetch_details("BV1xx411c7mD", frames)
-                self.assertEqual(data["transcript"], "" if frames else "[00:00] 台词")
-                self.assertEqual(calls.call_count, sync.parties)
+            with mock.patch("httpx.Client") as client, mock.patch.object(bilibili, "_run_bili_json") as cli:
+                client.return_value.__enter__.return_value.get.side_effect = get
+                result = bilibili.fetch_details("BV1xx411c7mD", frames)
+                self.assertTrue(client.call_args.kwargs["http2"])
+                cli.assert_not_called()
+                self.assertEqual(result["transcript"], "" if frames else "[00:00] 台词")
+                self.assertEqual(result["summary"]["summary"], "总结")
+                self.assertEqual(result["comments"], ["- **某人**（赞 0）：置顶"])
+
+    def test_bili_only_falls_back_for_missing_item(self):
+        def public(client, kind, bvid, info):
+            if kind == "subtitle":
+                raise httpx.ReadTimeout("timeout")
+            return {"title": "标题"} if kind == "info" else {}
+
+        with mock.patch.object(bilibili, "_public_details", side_effect=public), \
+             mock.patch.object(bilibili, "_run_bili_json", return_value={"data": {"items": [{"content": "字幕"}]}}) as cli:
+            result = bilibili.fetch_details("BV1xx411c7mD", False)
+        self.assertEqual(result["transcript"], "[00:00] 字幕")
+        cli.assert_called_once_with(["video", "subtitle", "BV1xx411c7mD"])
+
+    def test_bili_null_replies_only_fall_back_when_comments_exist(self):
+        with mock.patch.object(bilibili, "_public_data") as api:
+            api.return_value = {"page": {"count": 4}, "replies": None}
+            self.assertIsNone(bilibili._public_details(mock.Mock(), "comments", "BV1xx411c7mD", {"aid": 1}))
+            api.return_value = {"page": {"count": 0}, "replies": None}
+            self.assertEqual(bilibili._public_details(mock.Mock(), "comments", "BV1xx411c7mD", {"aid": 1}), {"items": []})
+
+    def test_short_links_only(self):
+        with mock.patch.object(fetchers, "_resolve_redirect", side_effect=lambda url: url) as redirect, \
+             mock.patch.object(bilibili, "fetch_details", return_value={"transcript": "字幕"}):
+            fetchers.fetch_item("https://b23.tv/demo")
+            fetchers.fetch_item("https://www.b23.tv/demo")
+            fetchers.fetch_item("https://b23.tv.example.org/demo")
+            fetchers.fetch_item("BV1xx411c7mD")
+            self.assertEqual(redirect.call_args_list, [mock.call("https://b23.tv/demo"), mock.call("https://www.b23.tv/demo")])
+        with mock.patch.object(xiaohongshu, "_resolve_redirect") as redirect, \
+             mock.patch.object(xiaohongshu, "open_isolated_tab", side_effect=BrowserIsolationError), \
+             self.assertRaises(BrowserIsolationError):
+            fetchers.fetch_item("https://www.xiaohongshu.com/explore/demo")
+        redirect.assert_not_called()
 
     @mock.patch.object(fetchers, "_resolve_redirect", side_effect=lambda url: url)
     def test_metadata_only_and_failure(self, redirect):
@@ -184,6 +236,7 @@ class FetcherTests(unittest.TestCase):
             self.assertEqual((result["status"], result["page_id"]), ("login_required", "new"))
             close.assert_not_called()
         process.assert_not_called()
+        redirect.assert_not_called()
         self.assertEqual(list((self.root / "inbox").iterdir()), [])
 
     def test_xhs_404(self):
@@ -206,27 +259,45 @@ class FetcherTests(unittest.TestCase):
                 self.assertEqual(result["paragraphs_count"], 4)
                 self.assertIn("开头\n\n一\n\n二\n\n结尾", Path(result["note_path"]).read_text())
 
-    def test_stream_and_parallel_asr(self):
+    def test_stream_and_single_pass_asr(self):
         with mock.patch("httpx.stream") as stream:
             response = stream.return_value.__enter__.return_value
             response.iter_bytes.return_value = iter([b"a", b"b"])
             path = pipeline._stream_video("url", self.root)
             self.assertEqual(path.read_bytes(), b"ab")
-        sync = threading.Barrier(2, timeout=5)
+        def run(cmd, cwd, **kwargs):
+            self.assertEqual(cmd.count("-i"), 1)
+            self.assertIn("tile=3x2", cmd[cmd.index("-filter_complex") + 1])
+            self.assertIn("split", cmd[cmd.index("-filter_complex") + 1])
+            self.assertIn("32k", cmd)
+            for name in ("frame_001.jpg", "grid_01.jpg", "audio.wav", "audio.mp3"):
+                (cwd / name).write_bytes(bytes(2000))
+            return subprocess.CompletedProcess(cmd, 0)
 
-        def transcribe(*args, **kwargs):
-            sync.wait()
-            return "口播"
-
-        def grids(*args, **kwargs):
-            sync.wait()
-            return [], []
-
-        with mock.patch.dict(os.environ, {"SILICONFLOW_API_KEY": ""}), \
+        streams = {"has_audio": True, "has_video": True, "duration": 1}
+        with mock.patch.dict(os.environ, {"SILICONFLOW_API_KEY": "test"}), \
              mock.patch.object(pipeline, "_download_with_ytdlp", return_value=(path, None, "标题")), \
-             mock.patch.object(pipeline, "probe_media_streams", return_value=dict(has_audio=True, has_video=True, duration=1)), \
-             mock.patch.object(pipeline, "_extract_audio_wav", return_value=True), \
-             mock.patch.object(pipeline, "_transcribe_faster_whisper", side_effect=transcribe), \
-             mock.patch.object(pipeline, "_extract_frames_and_grids", side_effect=grids):
+             mock.patch.object(pipeline, "probe_media_streams", return_value=streams), \
+             mock.patch("shutil.which", return_value="ffmpeg"), mock.patch("subprocess.run", side_effect=run) as ffmpeg, \
+             mock.patch.object(pipeline, "_transcribe_siliconflow", side_effect=httpx.ReadTimeout("timeout")) as cloud, \
+             mock.patch.object(pipeline, "_transcribe_faster_whisper", return_value="口播") as offline:
             result = pipeline.process_video_url("url", "youtube", self.root)
+        ffmpeg.assert_called_once()
+        self.assertEqual(cloud.call_args.args[0].suffix, ".mp3")
+        self.assertEqual(offline.call_args.args[0].suffix, ".wav")
+        self.assertEqual(len(result["frames"]), 1)
+        self.assertEqual(len(result["grids"]), 1)
         self.assertEqual(Path(result["transcript_path"]).read_text(), "口播\n")
+
+    def test_existing_subtitles_skip_audio(self):
+        media = self.root / "video.mp4"
+        media.touch()
+        sub = self.root / "video.srt"
+        sub.write_text("1\n00:00:01,000 --> 00:00:05,000\n内容")
+        streams = {"has_audio": True, "has_video": True, "duration": 5}
+        with mock.patch.object(pipeline, "_download_with_ytdlp", return_value=(media, sub, "标题")), \
+             mock.patch.object(pipeline, "probe_media_streams", return_value=streams), \
+             mock.patch.object(pipeline, "_extract_media", return_value=([], [], None, None)) as extract:
+            result = pipeline.process_video_url("url", "youtube", self.root)
+        self.assertFalse(extract.call_args.kwargs["audio"])
+        self.assertEqual(result["transcript_source"], "subtitle (video.srt)")
